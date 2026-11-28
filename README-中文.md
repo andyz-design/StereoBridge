@@ -171,12 +171,11 @@ StereoBridge-4.0/
 ├── 启动-Windows.bat
 ├── 测试声音-Windows.ps1 / 测试环绕声-Windows.ps1
 ├── 检测声卡-Windows.ps1 / 测试系统声道-Windows.ps1
-├── examples/StereoPacket.java   同一数据格式的 Java 示例（单声道角色包）
 └── tests/                    自动测试
 ```
 
 ```powershell
-.\run-tests.ps1                     # 54 项：路由、分包、服务端逻辑、校准、自动缓冲、捕获逻辑（首次会自动装 pytest）
+.\run-tests.ps1                     # 53 项：路由、分包、服务端逻辑、校准、自动缓冲、捕获逻辑（首次会自动装 pytest）
 .\run-tests.ps1 -k surround         # 额外参数原样传给 pytest
 ```
 

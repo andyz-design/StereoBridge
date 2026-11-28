@@ -20,7 +20,6 @@ import queue
 import re
 import secrets
 import socket
-import struct
 import threading
 import time
 from collections import deque
@@ -77,19 +76,6 @@ TRIM_LIMIT = 300                       # per-channel compensation, +/- ms
 GAIN_MAX = 1.5
 VALID_ROLES = ("FL", "FR", "FC", "SL", "SR", "REAR", "CONTROL")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
-
-
-def pack_channels(stereo: np.ndarray, first_frame: int, first_ms: float):
-    """Packet: u32 frame index | f64 source-clock ms | mono int16 little-endian.
-
-    Kept for the two-phone stereo protocol and the Java example; the 4.0 path uses sr.pack_roles().
-    """
-    if stereo.ndim != 2 or stereo.shape[1] < 2:
-        raise ValueError("Expected frames x 2 stereo audio")
-    header = struct.pack("<Id", first_frame & 0xFFFFFFFF, first_ms)
-    l = (np.clip(stereo[:, 0], -1, 1) * 32767).astype("<i2")
-    r = (np.clip(stereo[:, 1], -1, 1) * 32767).astype("<i2")
-    return header + l.tobytes(), header + r.tobytes()
 
 
 def _num(v, lo: float, hi: float):
