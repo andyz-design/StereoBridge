@@ -34,22 +34,23 @@
 
 ### 怎么让 Windows 输出多声道
 
-1. 在电脑上双击 **`检测声卡-Windows.bat`**，它会列出默认播放设备有几个声道，并直接告诉你结论。
+1. 在电脑上右键 **`检测声卡-Windows.ps1`** →「使用 PowerShell 运行」，它会列出默认播放设备有几个声道，并直接告诉你结论。
 2. 如果显示只有 2 声道：
    - 打开 Windows「设置 → 系统 → 声音」，选中你的默认播放设备，找到「配置扬声器」/「声音控制面板 → 配置」，选择 **4.0（四声道）/ 5.1 / 7.1**。很多笔记本自带声卡只提供立体声，选项里没有，这是硬件/驱动限制。
    - 如果没有这个选项，可以考虑**支持多声道的虚拟声卡**（要装驱动、需要管理员权限，是否可行取决于该驱动，我没有验证过具体型号），把它设为默认播放设备并在它的设置里选 4/6/8 声道。
 3. 游戏/播放器里把音频输出也设成 4.0/5.1/7.1，**不要选“立体声”或“耳机”**。输出到 2 声道设备时，Windows 会先把多声道下混成立体声，后置声道在到达本程序之前就没有了。
 4. 「Windows Sonic」「Dolby Access」等空间音效是给耳机用的虚拟化，输出仍是立体声，**不等于多声道**。
-5. 改完后重新运行 `检测声卡-Windows.bat` 确认声道数变了，再重启 StereoBridge（程序只在启动时读取一次默认设备）。
-6. 双击 **`测试系统声道-Windows.bat`**：它会通过电脑默认输出，依次让每个物理声道响约 1 秒（FL、FR、BL、BR…），可以先确认 Windows 这一层真的是多声道。
+5. 改完后重新运行 `检测声卡-Windows.ps1` 确认声道数变了，再重启 StereoBridge（程序只在启动时读取一次默认设备）。
+6. 运行 **`测试系统声道-Windows.ps1`**：它会通过电脑默认输出，依次让每个物理声道响约 1 秒（FL、FR、BL、BR…），可以先确认 Windows 这一层真的是多声道。
 
 ## 二、快速开始
 
 1. 安装 **Python 3.11 / 3.12 / 3.13**（python.org 官方安装包，勾选 `Add Python to PATH`）。
 2. 解压到英文路径，例如 `C:\StereoBridge`。
-3. 先验证连接（不需要多声道声卡）：双击 **`测试环绕声-Windows.bat`**。它生成四个互不相同的测试音：FL 440 Hz、FR 660 Hz、SL 880 Hz、SR 1320 Hz。首次运行会自动创建 `.venv` 并安装依赖。
+3. 先验证连接（不需要多声道声卡）：右键 **`测试环绕声-Windows.ps1`** →「使用 PowerShell 运行」。它生成四个互不相同的测试音：FL 440 Hz、FR 660 Hz、SL 880 Hz、SR 1320 Hz。首次运行会自动创建 `.venv` 并安装依赖。
    默认只监听本机。给手机用时要指定本机在可信 Wi-Fi/USB 网络上的 IPv4：
-   `& '.\测试环绕声-Windows.bat' --host 192.168.1.55`
+   `& '.\测试环绕声-Windows.ps1' --host 192.168.1.55`
+   > 在 PowerShell 终端里运行 `.ps1` 前，如果提示“禁止运行脚本”，执行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`；或者用 `powershell -ExecutionPolicy Bypass -File '.\测试环绕声-Windows.ps1'`。右键「使用 PowerShell 运行」不受影响。
 4. 命令窗口会显示本次的 **Pairing PIN**（6 位）和访问地址。三台设备和电脑浏览器都要用**同一个地址**打开（电脑自己的浏览器也用这个地址，指定 `--host` 后 `127.0.0.1` 不可用）。
 5. 在每台设备的网页上选角色、输入配对码、点按钮：
 
@@ -162,22 +163,27 @@ StereoBridge-4.0/
 ├── surround.py               多声道→FL/FR/SL/SR 路由、分包、时钟映射、校准算法、Atmos 扩展接口
 ├── web/index.html            设备页面 + 平板工具 + 4.0 控制面板
 ├── requirements.txt
-├── run-stereo.cmd            启动器（自动查找 Python 3.11–3.13，创建 .venv）
-├── 启动-Windows.bat / 测试声音-Windows.bat / 测试环绕声-Windows.bat
-├── 检测声卡-Windows.bat / 测试系统声道-Windows.bat
+├── requirements-dev.txt      测试依赖（pytest）
+├── run-stereo.cmd            启动器（自动查找 Python 3.11–3.13，创建 .venv），供 启动-Windows.bat / WiFi.cmd 使用
+├── run-stereo.ps1            同一启动器的 PowerShell 版，供下面的测试脚本使用
+├── run-tests.ps1             自动测试入口（pytest；加 -E2E 运行浏览器端到端测试）
+├── scripts/Common.ps1        PowerShell 脚本共用函数
+├── 启动-Windows.bat
+├── 测试声音-Windows.ps1 / 测试环绕声-Windows.ps1
+├── 检测声卡-Windows.ps1 / 测试系统声道-Windows.ps1
 ├── examples/StereoPacket.java   同一数据格式的 Java 示例（单声道角色包）
 └── tests/                    自动测试
 ```
 
 ```powershell
-py -3 -m pip install pytest
-py -3 -m pytest -q tests            # 54 项：路由、分包、服务端逻辑、校准、自动缓冲、捕获逻辑
+.\run-tests.ps1                     # 54 项：路由、分包、服务端逻辑、校准、自动缓冲、捕获逻辑（首次会自动装 pytest）
+.\run-tests.ps1 -k surround         # 额外参数原样传给 pytest
 ```
 
 浏览器端到端测试（可选，需要 `pip install playwright` 和 `playwright install chromium`）：
 
 ```powershell
-py -3 tests/e2e_browser.py          # 52 项
+.\run-tests.ps1 -E2E                # 单元测试 + 浏览器端到端 52 项；-ScreenshotDir .\shots 可保存截图
 ```
 
 它用 Chromium 同时打开四个页面（FL 手机、FR 手机、后置平板、控制面板），连接**真实的网页和真实的服务端处理逻辑**（只把 aiohttp 换成内存替身，WebSocket 由 Playwright 转接），检查：

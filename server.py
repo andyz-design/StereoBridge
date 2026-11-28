@@ -877,7 +877,7 @@ def probe() -> int:
     info = sr.classify(n)
     if info.real_surround:
         print(f"[结果] 默认播放设备「{default.name}」是 {n} 声道（{info.layout}）：可以提取真实的后置声道。")
-        print("       运行 测试环绕声-Windows.bat 听一遍每个声道，再运行 启动-Windows.bat。")
+        print("       运行 测试环绕声-Windows.ps1 听一遍每个声道，再运行 启动-Windows.bat。")
     else:
         print(f"[结果] 默认播放设备「{default.name}」当前只有 {n} 声道：只能得到普通立体声。")
         print("       后置声道不会有声音，程序不会伪造环绕声。可以这样处理：")
