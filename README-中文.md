@@ -171,6 +171,7 @@ StereoBridge-4.0/
 ├── 启动-Windows.bat
 ├── 测试声音-Windows.ps1 / 测试环绕声-Windows.ps1
 ├── 检测声卡-Windows.ps1 / 测试系统声道-Windows.ps1
+├── docs/redesign/            前端重构的 PRFAQ、PRD 与设计方案（设计令牌、组件状态、线框）
 └── tests/                    自动测试
 ```
 
@@ -179,7 +180,7 @@ StereoBridge-4.0/
 .\run-tests.ps1 -k surround         # 额外参数原样传给 pytest
 ```
 
-浏览器端到端测试（可选，需要 `pip install playwright` 和 `playwright install chromium`）：
+浏览器端到端测试（可选，需要 `pip install "playwright==1.58.0"` 和 `playwright install chromium`；更新的版本改名了测试用到的内部模块，暂时跑不了）：
 
 ```powershell
 .\run-tests.ps1 -E2E                # 单元测试 + 浏览器端到端 52 项；-ScreenshotDir .\shots 可保存截图

@@ -3,256 +3,612 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090e17">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0E0F11" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F1EFEA" media="(prefers-color-scheme: light)">
+<meta name="description" content="StereoBridge 4.0：把手机和平板变成 Windows 电脑的多声道环绕声扬声器。">
 <title>StereoBridge 4.0 · 多设备环绕声</title>
+<!-- Web fonts are an enhancement: loaded without blocking render, system fonts are used when offline. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300..800&family=JetBrains+Mono:wght@500;700&display=swap" media="print" onload="this.media='all'">
 <style>
+/* =====================================================================================
+   StereoBridge 4.0 design system
+   Inspiration (translated, not copied): Otl Aicher - systematic pictograms and wayfinding
+   order; Raymond Loewy - streamline speed lines, capsule forms, "most advanced yet acceptable".
+   ===================================================================================== */
 :root{
   color-scheme:dark;
-  --bg:#090e17;--card:#121c2c;--line:#304054;--field:#0c1421;--panel:#101a2a;
-  --text:#f3f6ff;--muted:#abbcd1;--dim:#8d9eb5;
-  --accent:#67aaff;--accent-bg:#184a85;--accent-line: #52cbe3;
-  --ok:#4fd18b;--warn:#f0b64a;--bad: #f16a6a;--idle:#6b7d94;
-  font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  /* colour: warm graphite + signal orange */
+  --bg:#0E0F11; --surface:#17191C; --surface-2:#1F2226; --surface-3:#262A2F;
+  --line:#2C3036; --line-strong:#454A52;
+  --text:#F2F0EB; --text-2:#B4B0A8; --text-3:#8E8A82;
+  --accent:#FF6B2C; --accent-ink:#1C0D05; --accent-soft:rgba(255,107,44,.13); --accent-line:rgba(255,107,44,.55);
+  --ok:#3FC07F; --ok-soft:rgba(63,192,127,.12); --ok-line:rgba(63,192,127,.4);
+  --warn:#F2B544; --warn-soft:rgba(242,181,68,.12); --warn-line:rgba(242,181,68,.42);
+  --bad:#F05350; --bad-soft:rgba(240,83,80,.12);
+  --idle:#6E6B66;
+  --track:#33373E; --thumb:#F2F0EB;
+  --shadow:0 1px 0 rgba(255,255,255,.04) inset,0 18px 40px -24px rgba(0,0,0,.7);
+  --scrim:linear-gradient(180deg,rgba(14,15,17,.35) 0%,rgba(14,15,17,.78) 58%,#0E0F11 100%);
+  --grain-opacity:.05;
+  /* type */
+  --font-sans:"Inter","PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono","SFMono-Regular",Consolas,"Liberation Mono","Microsoft YaHei",monospace;
+  /* spacing (4 px base) and shape */
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:20px;--s6:24px;--s8:32px;--s10:40px;--s14:56px;
+  --r-sm:8px;--r-md:12px;--r-lg:18px;--r-pill:999px;
+  /* motion */
+  --ease:cubic-bezier(.2,.7,.2,1);--dur-fast:160ms;--dur-base:240ms;--dur-slow:300ms;
+  /* icons for elements whose text is rewritten by the script (masks survive textContent changes) */
+  --ic-play:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M7 4.6v14.8L19 12z'/></svg>");
+  --ic-stop:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='6' y='6' width='12' height='12' rx='2'/></svg>");
+  --ic-sliders:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='square'><path d='M5 3v18M12 3v18M19 3v18'/><rect x='2.5' y='13' width='5' height='3' fill='black'/><rect x='9.5' y='6' width='5' height='3' fill='black'/><rect x='16.5' y='15' width='5' height='3' fill='black'/></svg>");
+  --ic-volume:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M4 9.5h4l5-4.5v14l-5-4.5H4z' fill='black'/><path d='M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a7.8 7.8 0 0 1 0 11'/></svg>");
+  --ic-mute:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M4 9.5h4l5-4.5v14l-5-4.5H4z' fill='black'/><path d='M16.5 9.5l5 5M21.5 9.5l-5 5'/></svg>");
+  --ic-wave:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='square'><path d='M3 12h3l2.5-6 4 12 3-9 2 3h3.5'/></svg>");
+  --ic-check:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'><circle cx='12' cy='12' r='9'/><path d='M7.8 12.3l2.8 2.8 5.6-5.8'/></svg>");
+  --ic-alert:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'><path d='M12 3.5l9.5 16.5h-19z'/><path d='M12 10v4.5M12 16.8v.4' stroke-linecap='square'/></svg>");
+  --ic-chevron:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='square'><path d='M9 5.5l6.5 6.5L9 18.5'/></svg>");
+  --grain:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  font:16px/1.55 var(--font-sans);
+  font-feature-settings:"cv11","ss01";
   background:var(--bg);color:var(--text);
+  -webkit-text-size-adjust:100%;
 }
-*{box-sizing:border-box}
+@media (prefers-color-scheme: light){
+  :root{
+    color-scheme:light;
+    --bg:#F1EFEA; --surface:#FBFAF7; --surface-2:#F3F1EC; --surface-3:#EAE7E0;
+    --line:#DDD8CF; --line-strong:#C3BDB2;
+    --text:#17181A; --text-2:#55524C; --text-3:#6B6760;
+    --accent:#D9501A; --accent-ink:#FFFFFF; --accent-soft:rgba(217,80,26,.09); --accent-line:rgba(217,80,26,.55);
+    --ok:#1E8550; --ok-soft:rgba(30,133,80,.09); --ok-line:rgba(30,133,80,.38);
+    --warn:#A86F00; --warn-soft:rgba(168,111,0,.09); --warn-line:rgba(168,111,0,.4);
+    --bad:#C42D2A; --bad-soft:rgba(196,45,42,.08);
+    --idle:#8D8880;
+    --track:#D6D1C7; --thumb:#FFFFFF;
+    --shadow:0 1px 2px rgba(23,24,26,.05),0 18px 40px -28px rgba(23,24,26,.28);
+    --scrim:linear-gradient(180deg,rgba(14,15,17,.30) 0%,rgba(14,15,17,.72) 70%,rgba(14,15,17,.86) 100%);
+    --grain-opacity:.06;
+  }
+}
+
+/* ---------- base ---------- */
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:var(--s4)}
 body{
-  margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;
-  padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
-  background:radial-gradient(900px 500px at 50% -10%,#16294a 0,transparent 70%),var(--bg);
+  margin:0;min-height:100vh;min-height:100dvh;background:var(--bg);color:var(--text);
+  padding:max(var(--s4),env(safe-area-inset-top)) max(var(--s4),env(safe-area-inset-right)) max(var(--s6),env(safe-area-inset-bottom)) max(var(--s4),env(safe-area-inset-left));
+  /* Aicher-style construction grid, barely visible */
+  background-image:
+    linear-gradient(90deg,var(--line) 1px,transparent 1px),
+    linear-gradient(180deg,var(--line) 1px,transparent 1px);
+  background-size:48px 48px;background-position:-1px -1px;
+  background-attachment:fixed;
 }
-main{width:min(100%,465px);border:1px solid var(--line);border-radius:24px;padding:26px 24px;background:var(--card);box-shadow:0 16px 45px #0005}
-main.wide{width:min(100%,800px)}
-h1{font-size:25px;line-height:1.25;margin:0 0 6px}
-p{margin:0;color:var(--muted);line-height:1.5;font-size:14px}
+body::before{               /* paper grain */
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:var(--grain);opacity:var(--grain-opacity);mix-blend-mode:overlay;
+}
+body::after{                /* fade the grid towards the content */
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(120% 80% at 50% 0%,transparent 0%,var(--bg) 70%);
+}
+h1,h2,h3,p{margin:0}
+p{color:var(--text-2);font-size:14px;line-height:1.6}
+b,strong{font-weight:650;color:var(--text)}
 fieldset{border:0;margin:0;padding:0;min-width:0}
-legend,label.field{display:block;font-size:14px;font-weight:650;margin:22px 0 8px;padding:0}
+legend{padding:0}
+button,input,summary{font:inherit;color:inherit}
+svg.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:square;stroke-linejoin:miter}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .vh{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
 [hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::selection{background:var(--accent);color:var(--accent-ink)}
 
-/* role switch */
-.switch{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+/* ---------- layout ---------- */
+.layout{position:relative;z-index:1;width:min(100%,560px);margin:0 auto;display:grid;gap:var(--s4)}
+.workspace{display:grid;gap:var(--s4);align-items:start}
+.aside{display:grid;gap:var(--s4)}
+.card{
+  position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);
+  padding:var(--s5);box-shadow:var(--shadow);
+}
+.reveal{animation:rise var(--dur-base) var(--ease) both;animation-delay:calc(var(--i,0) * 40ms)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ---------- masthead ---------- */
+.masthead{
+  position:relative;overflow:hidden;isolation:isolate;border-radius:var(--r-lg);
+  border:1px solid var(--line);background:#16181B;color:#F2F0EB;
+  padding:var(--s6) var(--s5) var(--s5);min-height:216px;display:flex;flex-direction:column;justify-content:flex-end;
+}
+.masthead-media{position:absolute;inset:0;z-index:-2;background:
+  radial-gradient(70% 90% at 80% 10%,rgba(255,107,44,.22),transparent 60%),
+  linear-gradient(135deg,#202328,#0E0F11)}
+.masthead-media img{width:100%;height:100%;object-fit:cover;object-position:50% 35%;display:block;opacity:.62;filter:contrast(1.08)}
+.masthead-media .m-b{display:none}
+.layout.wide .masthead-media .m-a{display:none}
+.layout.wide .masthead-media .m-b{display:block;object-position:50% 55%}
+.masthead::before{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(90deg,rgba(14,15,17,.72) 0%,rgba(14,15,17,.2) 62%,transparent 100%),var(--scrim)}
+.speedlines{position:absolute;right:0;top:var(--s6);width:46%;display:grid;gap:7px;z-index:-1;pointer-events:none}
+.speedlines i{display:block;height:2px;border-radius:2px;margin-left:auto;transform-origin:right center;
+  background:linear-gradient(90deg,transparent,var(--accent) 70%,#FFB28C);animation:draw var(--dur-slow) var(--ease) both}
+.speedlines i:nth-child(1){width:100%}
+.speedlines i:nth-child(2){width:72%;animation-delay:60ms;opacity:.75}
+.speedlines i:nth-child(3){width:44%;animation-delay:120ms;opacity:.5}
+@keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.brand{display:flex;align-items:center;gap:var(--s2);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(242,240,235,.78);font-weight:600}
+.brand svg{width:22px;height:22px;stroke:#FF6B2C}
+.display{font-size:clamp(30px,6.4vw,46px);line-height:1.04;font-weight:760;letter-spacing:-.025em;margin-top:var(--s3);color:#F7F5F0;
+  font-variation-settings:"opsz" 32}
+.badge{display:inline-flex;align-items:center;justify-content:center;vertical-align:.32em;margin-left:.42em;padding:2px 10px;border-radius:var(--r-pill);
+  font:700 .36em/1.5 var(--font-mono);letter-spacing:.04em;color:#1C0D05;background:#FF6B2C}
+.lede{margin-top:var(--s3);max-width:58ch;color:rgba(242,240,235,.82);font-size:14px}
+.steps{margin-top:var(--s5)}
+.steps ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s2)}
+.steps a{
+  display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;padding:0 var(--s4) 0 var(--s2);border-radius:var(--r-pill);
+  color:#F2F0EB;text-decoration:none;font-size:13px;font-weight:600;background:rgba(14,15,17,.48);border:1px solid rgba(242,240,235,.16);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
+.steps a:hover{border-color:rgba(255,107,44,.7);background:rgba(14,15,17,.7)}
+.steps a span{font:700 11px/1 var(--font-mono);padding:6px 7px;border-radius:var(--r-pill);background:rgba(242,240,235,.12)}
+
+/* ---------- section headings ---------- */
+.step{display:flex;align-items:center;gap:var(--s3);font-size:15px;font-weight:680;color:var(--text);margin:0 0 var(--s3)}
+.step-no{font:700 12px/1 var(--font-mono);color:var(--accent);padding:6px 8px;border:1px solid var(--accent-line);border-radius:var(--r-sm);letter-spacing:.04em}
+.step-hint{margin-left:auto;font-size:12px;font-weight:500;color:var(--text-3)}
+.block + .block{margin-top:var(--s6);padding-top:var(--s6);border-top:1px dashed var(--line)}
+.card-title{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s3);color:var(--text-2)}
+.card-title h2{font-size:13px;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--text-2)}
+.card h2{font-size:15px;font-weight:680;color:var(--text)}
+
+/* ---------- role selector (radio + label tiles with plan pictograms) ---------- */
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
 .switch label{
-  display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid #3e5069;background:#18243a;
-  border-radius:14px;padding:12px 4px;cursor:pointer;font-size:15px;color:var(--muted);text-align:center;
-  transition:background .15s,border-color .15s,color .15s;-webkit-tap-highlight-color:transparent;
+  --plan-on:var(--text-2);
+  position:relative;display:flex;align-items:center;gap:var(--s3);min-height:64px;padding:var(--s3);
+  border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);cursor:pointer;color:var(--text-2);
+  transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease);
+  -webkit-tap-highlight-color:transparent;
 }
-.switch label.wide{grid-column:1/-1;padding:10px 4px}
-.switch label b{font-size:26px;line-height:1.1;color:var(--text)}
-.switch label.wide b{font-size:20px}
-.vh:checked+label{background:var(--accent-bg);border-color:var(--accent-line);color:#fff}
+.switch label.wide{grid-column:1/-1}
+.switch label:hover{border-color:var(--line-strong);color:var(--text)}
+.switch label:active{transform:scale(.985)}
+.plan{width:40px;height:40px;flex:none;color:var(--text-3)}
+.tile-text{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.tile-text b{font-size:20px;font-weight:650;letter-spacing:-.01em;color:var(--text);transition:font-weight var(--dur-base) var(--ease)}
+.tile-name{font-size:13px;font-weight:600}
+.tile-desc{font-size:12px;color:var(--text-3);margin-top:2px}
+.switch label:hover .tile-text b{font-weight:760}
+.vh:checked+label{--plan-on:var(--accent);border-color:var(--accent);background:var(--accent-soft);color:var(--text);box-shadow:0 0 0 1px var(--accent) inset}
+.vh:checked+label .tile-text b{font-weight:780}
+.vh:checked+label::after{   /* selection tick, top-right */
+  content:"";position:absolute;top:10px;right:10px;width:8px;height:8px;border-radius:50%;background:var(--accent);
+  box-shadow:0 0 0 4px var(--accent-soft)}
 .vh:focus-visible+label{outline:2px solid var(--accent);outline-offset:2px}
-.vh:disabled+label{opacity:.6;cursor:default}
+.vh:disabled+label{cursor:not-allowed;opacity:.5}
+.vh:disabled:checked+label{opacity:1}
+.vh:disabled+label:active{transform:none}
+/* which speaker positions light up in each pictogram */
+label[for=r-FL] .plan{--p-FL:var(--plan-on)}
+label[for=r-FR] .plan{--p-FR:var(--plan-on)}
+label[for=r-FC] .plan{--p-FC:var(--plan-on)}
+label[for=r-SL] .plan{--p-SL:var(--plan-on)}
+label[for=r-SR] .plan{--p-SR:var(--plan-on)}
+label[for=r-REAR] .plan{--p-SL:var(--plan-on);--p-SR:var(--plan-on)}
+label[for=r-CONTROL] .plan{color:var(--plan-on)}
 
+/* ---------- pairing code ---------- */
+.field{display:flex}
+.pin-wrap{position:relative}
+.pin-wrap svg{position:absolute;left:var(--s4);top:50%;transform:translateY(-50%);color:var(--text-3);pointer-events:none}
 input[type=text]{
-  width:100%;border:1px solid #3e5069;background:var(--field);color:#fff;padding:13px;border-radius:12px;
-  font-size:22px;letter-spacing:.35em;text-align:center;font-variant-numeric:tabular-nums;
+  width:100%;min-height:56px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--text);
+  padding:var(--s3) var(--s4) var(--s3) 52px;border-radius:var(--r-md);
+  font:600 24px/1 var(--font-mono);letter-spacing:.42em;font-variant-numeric:tabular-nums;
+  transition:border-color var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease);
 }
-input[type=text]::placeholder{letter-spacing:0;font-size:15px;color:#5d6f87}
-input[type=text]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-input[type=text]:disabled{opacity:.65}
+input[type=text]::placeholder{letter-spacing:0;font:500 14px/1 var(--font-sans);color:var(--text-3)}
+input[type=text]:hover{border-color:var(--text-3)}
+input[type=text]:focus-visible{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+input[type=text]:disabled{opacity:.55;cursor:not-allowed}
 
-details{margin-top:18px;border:1px solid #2b3b50;border-radius:12px;background:#0f1828}
-summary{cursor:pointer;padding:12px 14px;font-size:14px;font-weight:650;color:var(--muted);list-style:none}
+/* ---------- sub-panels (tablet tools, FC note, advanced) ---------- */
+.subpanel{margin-top:var(--s6);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);padding:var(--s4)}
+.subpanel-head{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
+.subpanel-head svg{color:var(--accent)}
+.subpanel .sub{font-size:13px;color:var(--text-2);margin:var(--s4) 0 0}
+.subpanel .sub b{font-family:var(--font-sans)}
+.swap{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s3);min-height:44px;margin-top:var(--s4);font-size:14px;font-weight:650;cursor:pointer}
+.swap-state{font-weight:400;color:var(--text-2);font-size:13px}
+#tabletMsg{font-size:13px;color:var(--text);margin-top:var(--s2);min-height:20px}
+
+details{margin-top:var(--s6);border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface-2);overflow:hidden}
+summary{
+  display:flex;align-items:center;gap:var(--s2);min-height:48px;padding:0 var(--s4);cursor:pointer;list-style:none;
+  font-size:14px;font-weight:650;color:var(--text-2);transition:color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
+summary:hover{color:var(--text);background:var(--surface-3)}
 summary::-webkit-details-marker{display:none}
-summary::after{content:"▸";float:right;transition:transform .15s}
+summary::after{content:"";margin-left:auto;width:18px;height:18px;background:currentColor;
+  -webkit-mask:var(--ic-chevron) center/contain no-repeat;mask:var(--ic-chevron) center/contain no-repeat;transition:transform var(--dur-base) var(--ease)}
 details[open] summary::after{transform:rotate(90deg)}
-.adv-body{padding:0 14px 14px}
-.row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px}
-.row label{font-size:14px;font-weight:650}
-.row output{color:#77bafa;font-variant-numeric:tabular-nums}
-input[type=range]{width:100%;margin:10px 0 0;padding:0;accent-color:#77bafa}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+details[open] summary{color:var(--text);border-bottom:1px solid var(--line)}
+.adv-body{padding:var(--s2) var(--s4) var(--s4)}
+
+/* ---------- form rows, ranges, chips, toggles ---------- */
+.row{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin-top:var(--s4)}
+.row label{font-size:14px;font-weight:650;color:var(--text)}
+.row output{font:600 14px/1 var(--font-mono);font-variant-numeric:tabular-nums;color:var(--accent);
+  padding:6px 9px;border-radius:var(--r-sm);background:var(--accent-soft);min-width:64px;text-align:right}
+input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;padding:0;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:
+  repeating-linear-gradient(90deg,transparent 0 calc(10% - 1px),var(--line-strong) calc(10% - 1px) 10%),var(--track)}
+input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:var(--track)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;border-radius:50%;
+  background:var(--thumb);border:2px solid var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform var(--dur-fast) var(--ease),box-shadow var(--dur-fast) var(--ease)}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--thumb);border:2px solid var(--accent)}
+input[type=range]:hover::-webkit-slider-thumb{box-shadow:0 0 0 6px var(--accent-soft),0 2px 6px rgba(0,0,0,.35)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 3px var(--bg),0 0 0 5px var(--accent)}
+
+.chips{display:flex;gap:var(--s2);flex-wrap:wrap;margin-top:var(--s3)}
 .chip{
-  margin:0;width:auto;padding:7px 14px;border:1px solid #3e5069;border-radius:999px;background:#18243a;
-  color:var(--text);font-size:13px;font-weight:600;cursor:pointer;
-}
-.chip:active{background:var(--accent-bg)}
-.chip.on{background:var(--accent-bg);border-color:var(--accent-line)}
-.chip:disabled{opacity:.5;cursor:default}
-.hint{font-size:12px;color:var(--dim);margin-top:8px}
+  display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:44px;margin:0;padding:0 var(--s4);
+  border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--surface);color:var(--text);
+  font-size:13px;font-weight:620;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
+.chip svg{width:16px;height:16px;color:var(--text-2)}
+.chip:hover{background:var(--surface-3);border-color:var(--text-3)}
+.chip:active{transform:scale(.97)}
+.chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--text)}
+.chip:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.chip[data-act]::before,#ctlMasterMute::before{content:"";width:16px;height:16px;flex:none;background:currentColor;
+  -webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.chip[data-act=mute],#ctlMasterMute{--ic:var(--ic-volume)}
+.chip[data-act=mute].on,#ctlMasterMute.on{--ic:var(--ic-mute);color:var(--accent)}
+.chip[data-act=test]{--ic:var(--ic-wave)}
+#ctlCal:disabled{opacity:.8;background-image:repeating-linear-gradient(-45deg,var(--accent-soft) 0 8px,transparent 8px 16px);
+  background-size:22.6px 22.6px;animation:stripes 900ms linear infinite}
+@keyframes stripes{to{background-position:22.6px 0}}
+.hint{font-size:12px;color:var(--text-3);margin-top:var(--s2);line-height:1.6}
 
+.toggle{-webkit-appearance:none;appearance:none;position:relative;flex:none;width:44px;height:26px;margin:0;border-radius:var(--r-pill);
+  background:var(--line-strong);cursor:pointer;transition:background var(--dur-slow) var(--ease)}
+.toggle::before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;
+  box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform var(--dur-slow) var(--ease)}
+.toggle:checked{background:var(--accent)}
+.toggle:checked::before{transform:translateX(18px)}
+.toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- primary action ---------- */
+.cta{margin-top:var(--s6);display:flex;align-items:center;gap:var(--s3)}
+.cta .step-no{flex:none}
 button.primary{
-  width:100%;margin-top:22px;padding:16px 12px;border:0;border-radius:12px;background:var(--accent);color:#061224;
-  font-size:17px;font-weight:750;cursor:pointer;-webkit-tap-highlight-color:transparent;
-}
-button.primary.stop{background:#26394f;color:#fff}
-button.primary:active{filter:brightness(.92)}
-button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  position:relative;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:var(--s3);min-height:56px;padding:0 var(--s6);
+  border:0;border-radius:var(--r-pill);background:var(--accent);color:var(--accent-ink);font-size:16px;font-weight:720;letter-spacing:.01em;cursor:pointer;
+  box-shadow:0 1px 0 rgba(255,255,255,.35) inset,0 10px 24px -12px var(--accent);
+  transition:filter var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease),background var(--dur-base) var(--ease);
+  -webkit-tap-highlight-color:transparent;overflow:hidden}
+button.primary::before{content:"";width:20px;height:20px;flex:none;background:currentColor;
+  -webkit-mask:var(--ic-play) center/contain no-repeat;mask:var(--ic-play) center/contain no-repeat}
+.layout.wide button.primary:not(.stop)::before{-webkit-mask-image:var(--ic-sliders);mask-image:var(--ic-sliders)}
+button.primary::after{   /* Loewy-style sheen line */
+  content:"";position:absolute;left:18%;right:18%;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent)}
+button.primary:hover{filter:brightness(1.06)}
+button.primary:active{transform:scale(.985)}
+button.primary.stop{background:var(--surface-3);color:var(--text);box-shadow:0 0 0 1px var(--line-strong) inset}
+button.primary.stop::before{-webkit-mask-image:var(--ic-stop);mask-image:var(--ic-stop)}
+button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
-/* status panel */
-#panel{margin-top:18px;border:1px solid #344861;border-radius:14px;background:var(--panel);padding:14px}
-.panel-head{display:flex;align-items:center;gap:12px}
+/* ---------- status panel ---------- */
+.panel-head{display:flex;align-items:center;gap:var(--s3)}
 .pill{
-  flex:none;display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;
-  font-size:13px;font-weight:650;background:#1a2638;color:var(--muted);white-space:nowrap;
-}
+  flex:none;display:inline-flex;align-items:center;gap:var(--s2);min-height:32px;padding:0 var(--s3);border-radius:var(--r-pill);
+  font-size:13px;font-weight:650;background:var(--surface-2);border:1px solid var(--line);color:var(--text-2);white-space:nowrap;
+  transition:color var(--dur-base) var(--ease),background var(--dur-base) var(--ease),border-color var(--dur-base) var(--ease)}
 .pill::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--idle)}
-.pill.ok{color:var(--ok)}.pill.ok::before{background:var(--ok)}
-.pill.warn{color:var(--warn)}.pill.warn::before{background:var(--warn);animation:pulse 1.2s ease-in-out infinite}
-.pill.bad{color:var(--bad)}.pill.bad::before{background:var(--bad)}
-@keyframes pulse{50%{opacity:.35}}
-@media (prefers-reduced-motion:reduce){.pill.warn::before{animation:none}}
-.meter{flex:1;height:8px;border-radius:99px;background:#1a2638;overflow:hidden}
-.meter i,.vu i{display:block;height:100%;width:100%;transform-origin:left center;transform:scaleX(0);background:linear-gradient(90deg,var(--ok),var(--accent));will-change:transform}
-#msg{margin-top:11px;font-size:14px;color:#c6d8ed;min-height:42px}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 0}
-.stats div{background:#0c1421;border-radius:10px;padding:8px 6px;text-align:center;min-width:0}
-.stats dt{font-size:11px;color:var(--dim);white-space:nowrap}
-.stats dd{margin:2px 0 0;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
-.note{font-size:12px;color:var(--dim);margin-top:16px}
+.pill.ok{color:var(--ok);background:var(--ok-soft);border-color:var(--ok-line)}.pill.ok::before{background:var(--ok)}
+.pill.warn{color:var(--warn);background:var(--warn-soft);border-color:var(--warn-line)}.pill.warn::before{background:var(--warn);animation:pulse 1.2s ease-in-out infinite}
+.pill.bad{color:var(--bad);background:var(--bad-soft);border-color:var(--bad)}.pill.bad::before{background:var(--bad)}
+@keyframes pulse{50%{opacity:.3}}
+.meter,.vu{position:relative;height:10px;border-radius:3px;background:var(--surface-3);overflow:hidden;
+  -webkit-mask:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 7px);mask:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 7px)}
+.meter{flex:1}
+.meter i,.vu i{display:block;height:100%;width:100%;transform-origin:left center;transform:scaleX(0);background:var(--ok);will-change:transform}
+#msg{margin-top:var(--s3);font-size:14px;color:var(--text);min-height:44px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:var(--s4) 0 0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--line)}
+.stats div{background:var(--surface-2);padding:var(--s3) var(--s2);min-width:0}
+.stats dt{font-size:11px;color:var(--text-3);white-space:nowrap;letter-spacing:.02em}
+.stats dd{margin:4px 0 0;font:600 15px/1.2 var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
 
-/* source banner */
-.banner{margin-top:14px;border:1px solid #344861;border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5;background:#0f1828;color:#c6d8ed}
-.banner.ok{border-color:#2c6b4c;background:#0f2a1f}
-.banner.warn{border-color:#7a5d1f;background:#2a2210;color:#f3dca8}
-.banner b{color:#fff}
+/* ---------- source banner (class is set to "banner ok" / "banner warn" by the script) ---------- */
+.banner{
+  --ic:var(--ic-check);
+  display:grid;grid-template-columns:22px 1fr;gap:4px var(--s3);align-items:start;padding:var(--s4);
+  border:1px solid var(--line);border-left-width:4px;border-radius:var(--r-md);font-size:13px;line-height:1.6;background:var(--surface);color:var(--text-2)}
+.banner::before{content:"";grid-row:1/span 2;width:22px;height:22px;background:currentColor;
+  -webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+.banner>div{grid-column:2}
+.banner>div:first-child{color:var(--text)}
+.banner.ok{border-color:var(--ok-line);border-left-color:var(--ok);background:var(--ok-soft)}
+.banner.ok::before{color:var(--ok)}
+.banner.warn{--ic:var(--ic-alert);border-color:var(--warn-line);border-left-color:var(--warn);background:var(--warn-soft)}
+.banner.warn::before{color:var(--warn)}
 
-/* tablet tools */
-.tablet{margin-top:18px;border:1px solid #2b3b50;border-radius:12px;background:#0f1828;padding:12px 14px}
-.tablet h2,.ctl-shared h2{font-size:14px;margin:0 0 4px}
-.tablet .sub{font-size:12px;color:var(--muted);margin:10px 0 0}
-.swap{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:14px;font-weight:650;cursor:pointer}
-.swap input{width:20px;height:20px;accent-color:#77bafa;margin:0}
-#tabletMsg{font-size:13px;color:#c6d8ed;margin-top:10px;min-height:20px}
+/* ---------- control console ---------- */
+#ctl{display:grid;gap:var(--s4)}
+.console-master{display:grid;gap:var(--s2)}
+.console-master .row{margin-top:var(--s2)}
+.console-master .row output{font-size:20px;padding:8px 12px}
+.ctl-grid{display:grid;grid-template-columns:1fr;gap:var(--s3)}
+.ch{
+  position:relative;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow);
+  animation:rise var(--dur-base) var(--ease) both;transition:border-color var(--dur-fast) var(--ease)}
+.ch:nth-child(2){animation-delay:40ms}.ch:nth-child(3){animation-delay:80ms}.ch:nth-child(4){animation-delay:120ms}.ch:nth-child(5){animation-delay:160ms}
+.ch:hover{border-color:var(--line-strong)}
+.ch:has(.dot.bad),.ch:has(.dot:not(.ok):not(.warn):not(.bad)){border-style:dashed;box-shadow:none;background:transparent}
+.ch-head{display:flex;align-items:center;gap:var(--s3)}
+.ch-plan{width:38px;height:38px;flex:none;color:var(--text-3)}
+.ch[data-ch=FL] .ch-plan{--p-FL:var(--accent)}
+.ch[data-ch=FR] .ch-plan{--p-FR:var(--accent)}
+.ch[data-ch=SL] .ch-plan{--p-SL:var(--accent)}
+.ch[data-ch=SR] .ch-plan{--p-SR:var(--accent)}
+.ch[data-ch=FC] .ch-plan{--p-FC:var(--accent)}
+.ch-head b{font:700 22px/1 var(--font-mono);letter-spacing:.02em}
+.ch-head span{color:var(--text-2);font-size:13px}
+.dot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:var(--idle);box-shadow:0 0 0 4px var(--surface-3)}
+.dot.ok{background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
+.dot.warn{background:var(--warn);box-shadow:0 0 0 4px var(--warn-soft)}
+.dot.bad{background:var(--bad);box-shadow:0 0 0 4px var(--bad-soft)}
+.ch-dev{font-size:12px;color:var(--text-2);min-height:38px;margin-top:var(--s3);word-break:break-all;line-height:1.55}
+.vu{margin:var(--s2) 0 0}
+.ch .row{margin-top:var(--s3)}
+.ch .row output{min-width:58px}
+.ch-btns{display:flex;gap:var(--s2);margin-top:var(--s2)}
+.ch-btns .chip{flex:1}
+.ch-stat{font:500 11px/1.5 var(--font-mono);color:var(--text-3);margin-top:var(--s3);padding-top:var(--s3);border-top:1px dashed var(--line);font-variant-numeric:tabular-nums}
+.inline{display:flex;align-items:center;gap:var(--s3);min-height:44px;font-size:14px;font-weight:650;margin-top:var(--s3);cursor:pointer}
+#calMsg,#autoNote{font-size:13px;color:var(--text);margin-top:var(--s2);min-height:20px}
+#calMsg:not(:empty){padding:var(--s3);border-radius:var(--r-sm);background:var(--surface-2);border:1px solid var(--line)}
 
-/* 4.0 control panel */
-#ctl{margin-top:18px}
-.ctl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}
-.ch{border:1px solid #344861;border-radius:14px;background:var(--panel);padding:12px}
-.ch-head{display:flex;align-items:center;gap:8px}
-.ch-head b{font-size:21px}
-.ch-head span{color:var(--muted);font-size:13px}
-.dot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:var(--idle)}
-.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
-.ch-dev{font-size:12px;color:var(--muted);min-height:36px;margin-top:2px;word-break:break-all}
-.vu{height:8px;border-radius:99px;background:#1a2638;overflow:hidden;margin:6px 0 2px}
-.ch-btns{display:flex;gap:8px;margin-top:10px}
-.ch-stat{font-size:11px;color:var(--dim);margin-top:8px;font-variant-numeric:tabular-nums}
-.ctl-shared{margin-top:14px;border:1px solid #344861;border-radius:14px;background:var(--panel);padding:12px 14px}
-.ctl-shared label.inline{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:650;margin-top:12px;cursor:pointer}
-.ctl-shared label.inline input{width:18px;height:18px;accent-color:#77bafa;margin:0}
-#calMsg,#autoNote{font-size:13px;color:#c6d8ed;margin-top:8px;min-height:20px}
+/* ---------- footer ---------- */
+.foot{padding:var(--s2) var(--s1) 0;display:flex;gap:var(--s3);align-items:flex-start;color:var(--text-3)}
+.foot svg{margin-top:2px}
+.note{font-size:12px;color:var(--text-3);line-height:1.7}
+
+/* ---------- breakpoints: phone < 600 <= tablet < 1024 <= desktop ---------- */
+@media (max-width:599px){
+  .masthead{min-height:0;padding:var(--s5) var(--s4) var(--s4)}
+  .steps{display:none}
+  .speedlines{top:auto;bottom:var(--s3);width:38%;opacity:.7}
+  .brand{letter-spacing:.08em;font-size:11px}
+  .card{padding:var(--s4)}
+  .stats dd{font-size:13px}
+  .stats div{padding:var(--s2) 6px}
+}
+@media (min-width:600px){
+  .layout{width:min(100%,760px);gap:var(--s5)}
+  .layout.wide{width:min(100%,960px)}
+  .masthead{min-height:260px;padding:var(--s8)}
+  .card{padding:var(--s6)}
+  .switch{grid-template-columns:repeat(4,1fr)}
+  .switch label.wide{grid-column:span 2}
+  .switch label[for=r-CONTROL]{grid-column:1/-1}
+  .switch label:not(.wide){flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:112px}
+  .ctl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1024px){
+  .layout{width:min(100%,1120px);gap:var(--s6)}
+  .layout.wide{width:min(100%,1280px)}
+  .masthead{min-height:300px;padding:var(--s10)}
+  .workspace{grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--s6)}
+  .aside{position:sticky;top:var(--s6)}
+  .ctl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .console-top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--s4)}
+}
+@media (min-width:1200px){
+  .layout.wide .ctl-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
 </style>
 </head>
 <body>
-<main id="main">
-  <header>
-    <h1><span aria-hidden="true">🔊</span> StereoBridge 4.0</h1>
-    <p>把手机和平板变成 Windows 电脑的环绕声扬声器：前面两部手机播放前左/前右，后面一台平板播放后左+后右。只用两部手机时，仍是左右立体声。</p>
+<!-- Icon sprite: drawn on a 24 px grid, 1.75 px stroke, square caps (Aicher-style pictogram rules). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M2.5 17.5c2.2-6.4 16.8-6.4 19 0" fill="none" stroke-width="2"/><path d="M6.5 17.5v-3.2M12 17.5v-5.6M17.5 17.5v-3.2" fill="none" stroke-width="2"/><path d="M2 20.5h20" fill="none" stroke-width="2"/></symbol>
+  <symbol id="plan" viewBox="0 0 48 48">
+    <rect x="3" y="3" width="42" height="42" rx="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/>
+    <path d="M24 12.5v-3" stroke="currentColor" stroke-width="1.5" opacity=".35"/>
+    <path d="M20.5 22.5l3.5-3.5 3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="24" cy="27.5" r="3.4" fill="currentColor"/>
+    <rect x="8" y="8" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-FL,transparent);stroke:var(--p-FL,currentColor)"/>
+    <rect x="20" y="6.5" width="8" height="6" rx="1.5" stroke-width="1.5" style="fill:var(--p-FC,transparent);stroke:var(--p-FC,currentColor)"/>
+    <rect x="32" y="8" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-FR,transparent);stroke:var(--p-FR,currentColor)"/>
+    <rect x="8" y="32" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-SL,transparent);stroke:var(--p-SL,currentColor)"/>
+    <rect x="32" y="32" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-SR,transparent);stroke:var(--p-SR,currentColor)"/>
+  </symbol>
+  <symbol id="plan-ctl" viewBox="0 0 48 48">
+    <rect x="3" y="3" width="42" height="42" rx="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/>
+    <path d="M15 11v26M24 11v26M33 11v26" stroke="currentColor" stroke-width="1.5" opacity=".55"/>
+    <rect x="11" y="25" width="8" height="5" rx="1.5" fill="currentColor"/>
+    <rect x="20" y="15" width="8" height="5" rx="1.5" fill="currentColor"/>
+    <rect x="29" y="21" width="8" height="5" rx="1.5" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4" fill="none"/><path d="M12 12h9M18 12v3.5M21 12v2.5" fill="none"/></symbol>
+  <symbol id="i-tablet" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2" fill="none"/><path d="M5.5 9v6M18.5 9v6" fill="none"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h3M11 17h9" fill="none"/><rect x="14" y="5" width="4" height="4" fill="none"/><rect x="7" y="15" width="4" height="4" fill="none"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2.5 12h4l2.5-6.5 4.5 13 3-8.5 1.5 2h3.5" fill="none"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2" fill="none"/><circle cx="12" cy="14" r="3.6" fill="none"/><path d="M12 6.5v.6" fill="none"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h3l2.5-6 4 12 3-9 2 3h3.5" fill="none"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none"/><path d="M4.5 3.5v4h4" fill="none"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="none"/><path d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a7.8 7.8 0 0 1 0 11" fill="none"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 8h15l-3.5-3.5M21 16H6l3.5 3.5" fill="none"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none"/><path d="M12 11v5.5M12 7.6v.4" fill="none"/></symbol>
+</svg>
+
+<main id="main" class="layout">
+  <header class="masthead reveal">
+    <div class="masthead-media" aria-hidden="true">
+      <!-- Open images from Lorem Picsum (Unsplash licence), shown in greyscale behind a scrim. -->
+      <img class="m-a" src="https://picsum.photos/id/453/1600/700?grayscale" alt="" width="1600" height="700" decoding="async" fetchpriority="low">
+      <img class="m-b" src="https://picsum.photos/id/145/1600/700?grayscale" alt="" width="1600" height="700" decoding="async" loading="lazy">
+    </div>
+    <div class="speedlines" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="brand"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg>Multi-device surround · 局域网多声道</div>
+    <h1 class="display">StereoBridge<span class="badge">4.0</span></h1>
+    <p class="lede">把手机和平板变成 Windows 电脑的环绕声扬声器：前面两部手机播放前左/前右，后面一台平板播放后左+后右。只用两部手机时，仍是左右立体声。</p>
+    <nav class="steps" aria-label="使用步骤">
+      <ol>
+        <li><a href="#roleGroup"><span>01</span>选择角色</a></li>
+        <li><a href="#pinBlock"><span>02</span>输入配对码</a></li>
+        <li><a href="#ctaBlock"><span>03</span>开始</a></li>
+      </ol>
+    </nav>
   </header>
 
-  <fieldset>
-    <legend>这台设备的角色</legend>
-    <div class="switch">
-      <input class="vh" type="radio" name="role" id="r-FL" value="FL" checked>
-      <label for="r-FL"><b>FL</b>前左</label>
-      <input class="vh" type="radio" name="role" id="r-FR" value="FR">
-      <label for="r-FR"><b>FR</b>前右</label>
-      <input class="vh" type="radio" name="role" id="r-FC" value="FC">
-      <label class="wide" for="r-FC"><b>FC</b>前中（可选：放在中间的设备，例如电脑自己的喇叭，播放真正的中置声道）</label>
-      <input class="vh" type="radio" name="role" id="r-SL" value="SL">
-      <label for="r-SL"><b>SL</b>后左</label>
-      <input class="vh" type="radio" name="role" id="r-SR" value="SR">
-      <label for="r-SR"><b>SR</b>后右</label>
-      <input class="vh" type="radio" name="role" id="r-REAR" value="REAR">
-      <label class="wide" for="r-REAR"><b>SL + SR</b>后置立体声（平板：一台设备同时播放后左和后右）</label>
-      <input class="vh" type="radio" name="role" id="r-CONTROL" value="CONTROL">
-      <label class="wide" for="r-CONTROL"><b>控制面板</b>查看各声道的音量、状态，并统一调节</label>
-    </div>
-  </fieldset>
+  <div class="workspace">
+    <section class="card setup reveal" style="--i:1" aria-labelledby="setupTitle">
+      <h2 id="setupTitle" class="sr-only">连接设置</h2>
+      <fieldset id="roleGroup" class="block">
+        <legend class="step"><span class="step-no">01</span>这台设备的角色<span class="step-hint">每台设备选不同的角色</span></legend>
+        <div class="switch">
+          <input class="vh" type="radio" name="role" id="r-FL" value="FL" checked>
+          <label for="r-FL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FL</b><span class="tile-name">前左</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-FR" value="FR">
+          <label for="r-FR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FR</b><span class="tile-name">前右</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-FC" value="FC">
+          <label class="wide" for="r-FC"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FC</b><span class="tile-name">前中（可选）</span><span class="tile-desc">放在中间的设备，例如电脑自己的喇叭，播放真正的中置声道</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-SL" value="SL">
+          <label for="r-SL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL</b><span class="tile-name">后左</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-SR" value="SR">
+          <label for="r-SR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SR</b><span class="tile-name">后右</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-REAR" value="REAR">
+          <label class="wide" for="r-REAR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL + SR</b><span class="tile-name">后置立体声</span><span class="tile-desc">平板：一台设备同时播放后左和后右</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-CONTROL" value="CONTROL">
+          <label class="wide" for="r-CONTROL"><svg class="plan" aria-hidden="true"><use href="#plan-ctl"/></svg><span class="tile-text"><b>控制面板</b><span class="tile-desc">查看各声道的音量、状态，并统一调节</span></span></label>
+        </div>
+      </fieldset>
 
-  <label class="field" for="pin">配对码</label>
-  <input id="pin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-         inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="电脑窗口里的 6 位数字">
-
-  <section id="tablet" class="tablet" hidden aria-label="平板后置立体声工具">
-    <h2>平板后置立体声</h2>
-    <p>平板横放在头部后方，左侧喇叭播放后左 SL，右侧喇叭播放后右 SR。先用下面的测试确认左右没有反。</p>
-    <p class="sub"><b>① 本机喇叭测试</b>（不需要连接电脑）：应分别从平板的左侧、右侧发声。</p>
-    <div class="chips">
-      <button type="button" class="chip" id="spkL">测试左喇叭</button>
-      <button type="button" class="chip" id="spkR">测试右喇叭</button>
-    </div>
-    <p class="sub"><b>② 系统声道测试</b>（需要先连接）：经电脑路由播放，验证 SL 和 SR 真的是两路独立声音。</p>
-    <div class="chips">
-      <button type="button" class="chip" id="sysSL">测试后左 SL</button>
-      <button type="button" class="chip" id="sysSR">测试后右 SR</button>
-    </div>
-    <label class="swap"><input type="checkbox" id="swapLR"> 交换左右声道 <span id="swapState" style="font-weight:400;color:var(--muted)"></span></label>
-    <p id="tabletMsg" role="status" aria-live="polite"></p>
-    <p class="hint">如果「左喇叭」测试听起来在右边（有些设备横放后喇叭方向会随屏幕旋转），或者 SL 测试从右边响，就勾选「交换左右声道」。</p>
-  </section>
-
-  <details id="adv">
-    <summary>高级设置</summary>
-    <div class="adv-body">
-      <div class="row"><label for="delay">播放缓冲（所有设备共用）</label><output id="delayValue" for="delay">450 ms</output></div>
-      <input id="delay" type="range" min="220" max="1200" step="10" value="450">
-      <div class="chips" id="presets">
-        <button type="button" class="chip" data-v="300">低延迟</button>
-        <button type="button" class="chip" data-v="450">均衡</button>
-        <button type="button" class="chip" data-v="800">更稳</button>
+      <div id="pinBlock" class="block">
+        <label class="field step" for="pin"><span class="step-no">02</span>配对码<span class="step-hint">电脑命令窗口里显示</span></label>
+        <div class="pin-wrap">
+          <svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>
+          <input id="pin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+                 inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="电脑窗口里的 6 位数字">
+        </div>
       </div>
-      <p class="hint">缓冲越大越不容易卡顿，但声音出得越晚。所有设备使用同一个缓冲，这样才能保持同步；网络差、经常卡顿就调大（控制面板里可开启自动缓冲）。</p>
 
-      <div class="row" style="margin-top:20px"><label for="trim">同步微调（仅本设备）</label><output id="trimValue" for="trim">0 ms</output></div>
-      <input id="trim" type="range" min="-300" max="300" step="1" value="0">
-      <div class="chips"><button type="button" class="chip" id="trimReset">归零</button></div>
-      <p class="hint">两台设备听起来对不齐时，把声音偏早的那一台调大（更晚播放），每次 20–50 ms。更方便的是在控制面板里点「自动校准」，或为每个声道单独调整。</p>
-    </div>
-  </details>
+      <section id="tablet" class="subpanel" hidden aria-label="平板后置立体声工具">
+        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-tablet"/></svg><h2>平板后置立体声</h2></div>
+        <p>平板横放在头部后方，左侧喇叭播放后左 SL，右侧喇叭播放后右 SR。先用下面的测试确认左右没有反。</p>
+        <p class="sub"><b>① 本机喇叭测试</b>（不需要连接电脑）：应分别从平板的左侧、右侧发声。</p>
+        <div class="chips">
+          <button type="button" class="chip" id="spkL"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试左喇叭</button>
+          <button type="button" class="chip" id="spkR"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试右喇叭</button>
+        </div>
+        <p class="sub"><b>② 系统声道测试</b>（需要先连接）：经电脑路由播放，验证 SL 和 SR 真的是两路独立声音。</p>
+        <div class="chips">
+          <button type="button" class="chip" id="sysSL"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后左 SL</button>
+          <button type="button" class="chip" id="sysSR"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后右 SR</button>
+        </div>
+        <label class="swap"><input type="checkbox" class="toggle" id="swapLR"> 交换左右声道 <span id="swapState" class="swap-state"></span></label>
+        <p id="tabletMsg" role="status" aria-live="polite"></p>
+        <p class="hint">如果「左喇叭」测试听起来在右边（有些设备横放后喇叭方向会随屏幕旋转），或者 SL 测试从右边响，就勾选「交换左右声道」。</p>
+      </section>
 
-  <button id="connect" type="button" class="primary">开始接收并播放</button>
+      <details id="adv">
+        <summary><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>高级设置</summary>
+        <div class="adv-body">
+          <div class="row"><label for="delay">播放缓冲（所有设备共用）</label><output id="delayValue" for="delay">450 ms</output></div>
+          <input id="delay" type="range" min="220" max="1200" step="10" value="450">
+          <div class="chips" id="presets">
+            <button type="button" class="chip" data-v="300">低延迟</button>
+            <button type="button" class="chip" data-v="450">均衡</button>
+            <button type="button" class="chip" data-v="800">更稳</button>
+          </div>
+          <p class="hint">缓冲越大越不容易卡顿，但声音出得越晚。所有设备使用同一个缓冲，这样才能保持同步；网络差、经常卡顿就调大（控制面板里可开启自动缓冲）。</p>
 
-  <section id="panel" aria-label="连接状态">
-    <div class="panel-head">
-      <span id="pill" class="pill idle">未连接</span>
-      <div class="meter" id="meterWrap" aria-hidden="true"><i id="meterBar"></i></div>
-    </div>
-    <p id="msg" role="status" aria-live="polite"></p>
-    <dl class="stats" id="statsBox">
-      <div><dt>声道</dt><dd id="stCh">—</dd></div>
-      <div><dt>往返延迟</dt><dd id="stRtt">—</dd></div>
-      <div><dt>缓冲余量</dt><dd id="stBuf">—</dd></div>
-      <div><dt>卡顿</dt><dd id="stGlitch">—</dd></div>
-    </dl>
-  </section>
+          <div class="row" style="margin-top:var(--s6)"><label for="trim">同步微调（仅本设备）</label><output id="trimValue" for="trim">0 ms</output></div>
+          <input id="trim" type="range" min="-300" max="300" step="1" value="0">
+          <div class="chips"><button type="button" class="chip" id="trimReset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>归零</button></div>
+          <p class="hint">两台设备听起来对不齐时，把声音偏早的那一台调大（更晚播放），每次 20–50 ms。更方便的是在控制面板里点「自动校准」，或为每个声道单独调整。</p>
+        </div>
+      </details>
 
-  <div id="srcBanner" class="banner" hidden role="status"></div>
+      <div id="ctaBlock" class="cta">
+        <span class="step-no" aria-hidden="true">03</span>
+        <button id="connect" type="button" class="primary">开始接收并播放</button>
+      </div>
+    </section>
 
-  <section id="fcNote" class="tablet" hidden aria-label="前中 FC 设备说明">
-    <h2>前中 FC</h2>
-    <p>FC 播放 5.1 / 7.1 里<b>真正的中置声道</b>（对白、人声）。有 FC 设备连接时，中置不再混进前左 / 前右；没有时仍然混进去，对白不会丢。</p>
-    <p class="sub"><b>如果这台设备就是运行服务的电脑本身：</b>必须先在 Windows「设置 → 系统 → 声音 → 音量合成器」里，把这个浏览器的输出设备改成电脑自带的扬声器（例如 Speakers (Realtek)），<b>不能是 CABLE Input</b>，否则声音会被重新捕获，形成回声并越来越响。</p>
-  </section>
+    <aside class="aside reveal" style="--i:2" aria-label="状态与提示">
+      <section id="panel" class="card" aria-label="连接状态">
+        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg><h2>连接状态</h2></div>
+        <div class="panel-head">
+          <span id="pill" class="pill idle">未连接</span>
+          <div class="meter" id="meterWrap" aria-hidden="true"><i id="meterBar"></i></div>
+        </div>
+        <p id="msg" role="status" aria-live="polite"></p>
+        <dl class="stats" id="statsBox">
+          <div><dt>声道</dt><dd id="stCh">—</dd></div>
+          <div><dt>往返延迟</dt><dd id="stRtt">—</dd></div>
+          <div><dt>缓冲余量</dt><dd id="stBuf">—</dd></div>
+          <div><dt>卡顿</dt><dd id="stGlitch">—</dd></div>
+        </dl>
+      </section>
+
+      <div id="srcBanner" class="banner" hidden role="status"></div>
+
+      <section id="fcNote" class="card" hidden aria-label="前中 FC 设备说明">
+        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg><h2>前中 FC</h2></div>
+        <p>FC 播放 5.1 / 7.1 里<b>真正的中置声道</b>（对白、人声）。有 FC 设备连接时，中置不再混进前左 / 前右；没有时仍然混进去，对白不会丢。</p>
+        <p class="hint" style="margin-top:var(--s3)"><b>如果这台设备就是运行服务的电脑本身：</b>必须先在 Windows「设置 → 系统 → 声音 → 音量合成器」里，把这个浏览器的输出设备改成电脑自带的扬声器（例如 Speakers (Realtek)），<b>不能是 CABLE Input</b>，否则声音会被重新捕获，形成回声并越来越响。</p>
+      </section>
+    </aside>
+  </div>
 
   <section id="ctl" hidden aria-label="4.0 环绕声控制面板">
-    <div class="ctl-shared ctl-master">
-      <h2>总音量（同时控制 FL / FR / SL / SR / FC）</h2>
-      <div class="row"><label for="ctlMasterVol">总音量</label><output id="ctlMasterOut" for="ctlMasterVol">100%</output></div>
-      <input id="ctlMasterVol" type="range" min="0" max="150" step="1" value="100" aria-label="总音量">
-      <div class="chips"><button type="button" class="chip" id="ctlMasterMute">全部静音</button></div>
-      <p class="hint">总音量会按比例同时调整所有声道，各声道之间调好的音量差别不变。下面每个声道的音量条仍可单独微调。</p>
+    <div class="console-top">
+      <div class="card ctl-shared ctl-master console-master">
+        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg><h2>总音量（同时控制 FL / FR / SL / SR / FC）</h2></div>
+        <div class="row"><label for="ctlMasterVol">总音量</label><output id="ctlMasterOut" for="ctlMasterVol">100%</output></div>
+        <input id="ctlMasterVol" type="range" min="0" max="150" step="1" value="100" aria-label="总音量">
+        <div class="chips"><button type="button" class="chip" id="ctlMasterMute">全部静音</button></div>
+        <p class="hint">总音量会按比例同时调整所有声道，各声道之间调好的音量差别不变。下面每个声道的音量条仍可单独微调。</p>
+      </div>
+      <div class="card ctl-shared">
+        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg><h2>同步与测试</h2></div>
+        <div class="row"><label for="ctlDelay">共享播放缓冲</label><output id="ctlDelayValue" for="ctlDelay">450 ms</output></div>
+        <input id="ctlDelay" type="range" min="220" max="1200" step="10" value="450">
+        <label class="inline"><input type="checkbox" class="toggle" id="ctlAuto" checked> 自动缓冲（持续卡顿时自动加大缓冲，只加不减）</label>
+        <p id="autoNote" role="status"></p>
+        <div class="chips">
+          <button type="button" class="chip" id="ctlTestAll"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>依次测试所有声道</button>
+          <button type="button" class="chip" id="ctlCal"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg>自动校准（电脑麦克风）</button>
+          <button type="button" class="chip" id="ctlReset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>音量与补偿归零</button>
+        </div>
+        <p id="calMsg" role="status" aria-live="polite"></p>
+        <p class="hint">自动校准：把电脑放在听音位置，程序会让每个声道依次发出“滴”声，用电脑麦克风测出各设备的实际延迟差并自动补偿。测试声顺序为 前左 → 前右 → 后右 → 后左。</p>
+      </div>
     </div>
     <div class="ctl-grid" id="ctlGrid"></div>
-    <div class="ctl-shared">
-      <h2>同步与测试</h2>
-      <div class="row"><label for="ctlDelay">共享播放缓冲</label><output id="ctlDelayValue" for="ctlDelay">450 ms</output></div>
-      <input id="ctlDelay" type="range" min="220" max="1200" step="10" value="450">
-      <label class="inline"><input type="checkbox" id="ctlAuto" checked> 自动缓冲（持续卡顿时自动加大缓冲，只加不减）</label>
-      <p id="autoNote" role="status"></p>
-      <div class="chips">
-        <button type="button" class="chip" id="ctlTestAll">依次测试所有声道</button>
-        <button type="button" class="chip" id="ctlCal">自动校准（电脑麦克风）</button>
-        <button type="button" class="chip" id="ctlReset">音量与补偿归零</button>
-      </div>
-      <p id="calMsg" role="status" aria-live="polite"></p>
-      <p class="hint">自动校准：把电脑放在听音位置，程序会让每个声道依次发出“滴”声，用电脑麦克风测出各设备的实际延迟差并自动补偿。测试声顺序为 前左 → 前右 → 后右 → 后左。</p>
-    </div>
   </section>
 
-  <p class="note">手机播放的是单声道：所选声道会同时从手机两侧扬声器输出，请给每台设备选不同的角色。同步是近似对齐，不是毫秒级。切到后台或锁屏后音频可能被系统暂停。<span id="wakeNote"></span></p>
+  <footer class="foot">
+    <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
+    <p class="note">手机播放的是单声道：所选声道会同时从手机两侧扬声器输出，请给每台设备选不同的角色。同步是近似对齐，不是毫秒级。切到后台或锁屏后音频可能被系统暂停。<span id="wakeNote"></span></p>
+  </footer>
 </main>
 
 <script>
@@ -582,14 +938,14 @@ function renderBanner(){
     b.className = 'banner ok';
     b.innerHTML = '';
     const t = document.createElement('div');
-    t.innerHTML = '<b>✅ 真实多声道输入：' + layout + '</b>　输出格式：PCM 声道型 4.0（不是 Dolby Atmos）';
+    t.innerHTML = '<b>真实多声道输入：' + layout + '</b>　输出格式：PCM 声道型 4.0（不是 Dolby Atmos）';
     const n = document.createElement('div'); n.textContent = source.note || '';
     b.append(t, n);
   }else{
     b.className = 'banner warn';
     b.innerHTML = '';
     const t = document.createElement('div');
-    t.innerHTML = '<b>⚠️ 当前不是真实 4.0 环绕声</b>（电脑只输出' + layout + '）';
+    t.innerHTML = '<b>当前不是真实 4.0 环绕声</b>（电脑只输出' + layout + '）';
     const n = document.createElement('div'); n.textContent = source.note || '';
     b.append(t, n);
   }
@@ -808,7 +1164,7 @@ const cards = {};
     el.className = 'ch';
     el.dataset.ch = ch;
     el.innerHTML =
-      '<div class="ch-head"><b></b><span></span><i class="dot"></i></div>' +
+      '<div class="ch-head"><svg class="ch-plan" aria-hidden="true"><use href="#plan"/></svg><b></b><span></span><i class="dot"></i></div>' +
       '<div class="ch-dev">未连接</div>' +
       '<div class="vu" aria-hidden="true"><i></i></div>' +
       '<div class="row"><label>音量</label><output>100%</output></div>' +

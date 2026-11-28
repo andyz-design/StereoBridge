@@ -5,7 +5,8 @@
 .DESCRIPTION
     Creates .venv / installs requirements-dev.txt (pytest) when needed, then runs pytest on tests\.
     -E2E additionally runs the browser end-to-end test (tests\e2e_browser.py), which needs
-    Playwright + Chromium:  .venv\Scripts\python.exe -m pip install playwright
+    Playwright + Chromium:  .venv\Scripts\python.exe -m pip install "playwright==1.58.0"
+                            (newer releases renamed the private module tests\e2e_browser.py patches)
                             .venv\Scripts\python.exe -m playwright install chromium
 
 .EXAMPLE
@@ -49,7 +50,7 @@ try {
         & $py -B -c 'import playwright' *> $null
         if ($LASTEXITCODE -ne 0) {
             Write-SB 'Playwright is not installed. Run:' 'Red'
-            Write-SB '  .venv\Scripts\python.exe -m pip install playwright' 'Red'
+            Write-SB '  .venv\Scripts\python.exe -m pip install "playwright==1.58.0"' 'Red'
             Write-SB '  .venv\Scripts\python.exe -m playwright install chromium' 'Red'
             $browserCode = 1
         } else {
