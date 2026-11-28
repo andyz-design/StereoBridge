@@ -117,13 +117,14 @@ IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit
 
 
 class Device:
-    def __init__(self, browser, bridge, name, role, ip, width=430, height=1000, user_agent=None):
+    def __init__(self, browser, bridge, name, role, ip, width=430, height=1000, user_agent=None, locale="zh-CN"):
         self.browser, self.bridge, self.name, self.role, self.ip = browser, bridge, name, role, ip
-        self.errors, self.size, self.user_agent = [], {"width": width, "height": height}, user_agent
+        self.errors, self.size, self.user_agent, self.locale = [], {"width": width, "height": height}, user_agent, locale
 
     async def open(self, pin="123456", connect=True):
         kw = {"user_agent": self.user_agent} if self.user_agent else {}
-        self.ctx = await self.browser.new_context(viewport=self.size, **kw)
+        # the page follows the browser language: the Chinese checks below run with a Chinese browser
+        self.ctx = await self.browser.new_context(viewport=self.size, locale=self.locale, **kw)
         self.page = await self.ctx.new_page()
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
@@ -253,11 +254,11 @@ async def scenario_quad(browser):
     check("控制面板提示“真实多声道输入”，且明确不是 Dolby Atmos",
           "真实多声道输入" in banner and "不是 Dolby Atmos" in banner and "PCM 声道型 4.0" in banner, banner[:90])
     await asyncio.sleep(1.2)
-    # ROLES on the page also holds the optional FC card; no FC device is connected in this scenario.
+    # ROLES on the page also holds the optional FC / LFE cards; no such device is connected in this scenario.
     dots = await ctl.ev("()=>['FL','FR','SL','SR'].map(c=>cards[c].dot.className)")
     check("控制面板四个声道的设备状态灯全部为绿色", all("ok" in d for d in dots), str(dots))
-    fc_dot = await ctl.ev("()=>cards.FC.dot.className.trim()")
-    check("未连接的可选 FC 卡片显示中性状态（不是红色）", fc_dot == "dot", fc_dot)
+    fc_dot = await ctl.ev("()=>[cards.FC.dot.className.trim(), cards.LFE.dot.className.trim()]")
+    check("未连接的可选 FC / LFE 卡片显示中性状态（不是红色）", fc_dot == ["dot", "dot"], str(fc_dot))
     devtxt = await ctl.ev("()=>ROLES.map(c=>cards[c].dev.textContent)")
     check("SL 和 SR 卡片都显示同一台后置立体声平板", "后置立体声" in devtxt[2] and devtxt[2] == devtxt[3], devtxt[2])
     lv = await ctl.ev("()=>['FL','FR','SL','SR'].map(c=>ctlLevel[c])")
@@ -544,12 +545,126 @@ async def scenario_stereo(browser):
     await b.cleanup(None)
 
 
+# ----------------------------------------------------------------------------- scenario 3: 5.1 + subwoofer, English
+class Demo51(srv.StereoBridge):
+    """Simulated real 5.1: FL 440, FR 660, FC 550, LFE 50 Hz, BL 880, BR 1320 Hz."""
+
+    stereo = False          # True: plain stereo, L = 440 + 70 Hz bass, R = 660 + 70 Hz bass
+
+    def generator(self):
+        self.set_source(6)
+        freqs = (440, 660, 550, 50, 880, 1320)
+        nxt = time.monotonic()
+        while not self.stop_flag.is_set():
+            n = np.arange(self.frame_cursor, self.frame_cursor + srv.CHUNK, dtype=np.float64)
+            if self.stereo:
+                bass = 0.15 * np.sin(2 * np.pi * 70 * n / RATE)
+                audio = np.column_stack([0.12 * np.sin(2 * np.pi * 440 * n / RATE) + bass,
+                                         0.12 * np.sin(2 * np.pi * 660 * n / RATE) + bass]).astype(np.float32)
+            else:
+                audio = np.column_stack([0.18 * np.sin(2 * np.pi * f * n / RATE) for f in freqs]).astype(np.float32)
+            nxt += srv.CHUNK / RATE
+            self.push_samples(audio, (nxt - srv.CHUNK / RATE) * 1000)
+            self.stop_flag.wait(max(0, nxt - time.monotonic()))
+
+
+async def scenario_sub_english(browser):
+    print("\n=== 场景 3：5.1 输入 + 低音炮 LFE；英文界面 ===", flush=True)
+    b = Demo51("123456", True, "stereo")
+    await b.startup(None)
+    b.settings.auto_buffer = False
+    fl = Device(browser, b, "Pixel", "FL", "10.3.0.1", locale="en-US")
+    sub = Device(browser, b, "Galaxy", "LFE", "10.3.0.2")
+    ctl = Device(browser, b, "Laptop", "CONTROL", "10.3.0.3", 1280, 1500, locale="en-US")
+    for d in (fl, sub, ctl):
+        await d.open()
+    ok = await wait_for(lambda: _is(fl, "Playing"), 15) and await wait_for(lambda: _is(sub, "播放中"), 15)
+    check("英文浏览器自动显示英文界面（状态“Playing”），中文浏览器仍是中文", ok,
+          f"{await fl.pill()} / {await sub.pill()}")
+    texts = await fl.ev("()=>({lede: document.querySelector('.lede').textContent, btn: $('connect').textContent,"
+                        " lang: document.documentElement.lang, sw: $('langBtn').textContent,"
+                        " ph: $('pin').placeholder})")
+    check("英文界面：静态文字、按钮、占位符和 html lang 都是英文，切换按钮显示“中文”",
+          texts["lede"].startswith("Turn phones") and texts["btn"] == "Stop" and texts["lang"] == "en"
+          and texts["sw"] == "中文" and texts["ph"].startswith("6 digits"), str(texts)[:200])
+    has_cjk = await ctl.ev("""()=>{const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const out=[]; let n; while((n=w.nextNode())){ const el=n.parentElement;
+          if(!el || el.closest('[hidden],script,style,#langBtn') || !el.getClientRects().length) continue;
+          if(/[\u4e00-\u9fff]/.test(n.data)) out.push(n.data.trim()); } return out.slice(0, 5);}""")
+    check("英文控制面板上看不到任何中文", not has_cjk, str(has_cjk))
+
+    await asyncio.sleep(1.5)
+    cap = await sub.capture(2.5)
+    f_sub = dom(cap["l"])
+    leak = max(band(cap["l"], 440), band(cap["l"], 550), band(cap["l"], 880))
+    check("低音炮只收到 LFE（50 Hz）和低频，高频被 120 Hz 低通滤掉（< 1%）",
+          abs(f_sub - 50) < 3 and level(cap["l"]) > 0.02 and leak < 0.01, f"dom={f_sub:.1f} leak={leak:.4f}")
+    hpf = await sub.ev("()=>({hpf: !!hpfNode, row: $('hpfRow').hidden, note: !$('lfeNote').hidden})")
+    check("低音炮设备不经过低音保护高通，显示低音炮说明", hpf == {"hpf": False, "row": True, "note": True}, str(hpf))
+    cap_fl = await fl.capture(2.0)
+    check("有低音炮时 LFE 不混进前左（前左仍是 440 Hz，没有 50 Hz）",
+          abs(dom(cap_fl["l"]) - 440) < 8 and band(cap_fl["l"], 50) < 0.01, f"50Hz={band(cap_fl['l'], 50):.4f}")
+    stat = await ctl.ev("()=>({dot: cards.LFE.dot.className, dev: cards.LFE.dev.textContent, "
+                        "lv: ctlLevel.LFE, stat: cards.LFE.stat.textContent, name: cards.LFE.name.textContent})")
+    check("控制面板低音炮卡片：绿灯、有电平、英文名称和统计",
+          "ok" in stat["dot"] and stat["lv"] > 0.01 and stat["name"] == "Subwoofer" and stat["stat"].startswith("RTT "),
+          str(stat))
+
+    # bass management: plain stereo (no LFE) with 70 Hz bass in the mains reaches the subwoofer only when it is on
+    b.stereo = True
+    b.set_source(2)
+    await asyncio.sleep(1.0)
+    cap = await sub.capture(2.0)
+    check("低音管理（默认开）：普通立体声的 70 Hz 低音送到低音炮，高频不送",
+          abs(dom(cap["l"]) - 70) < 3 and level(cap["l"]) > 0.02 and max(band(cap["l"], 440), band(cap["l"], 660)) < 0.01,
+          f"dom={dom(cap['l']):.1f} level={level(cap['l']):.3f}")
+    await ctl.ev("()=>{const c=cards.LFE.bass;c.checked=false;c.dispatchEvent(new Event('change'))}")
+    await asyncio.sleep(1.0)
+    check("关闭低音管理后，设置下发到服务端和低音炮页面", b.settings.bass_redirect is False
+          and await sub.ev("()=>bassRedirect") is False)
+    no_sig = await wait_for(lambda: _is(sub, "无低音信号"), 6)
+    cap = await sub.capture(1.5)
+    check("立体声输入 + 低音管理关闭：低音炮静音并显示“无低音信号”", no_sig and level(cap["l"]) < 1e-3,
+          f"{await sub.pill()} level={level(cap['l']):.5f}")
+    await ctl.ev("()=>{const c=cards.LFE.bass;c.checked=true;c.dispatchEvent(new Event('change'))}")
+    back = await wait_for(lambda: _is(sub, "播放中"), 6)
+    check("重新开启低音管理后恢复播放", back and b.settings.bass_redirect is True, await sub.pill())
+
+    # subwoofer test tone is a low 80 Hz burst
+    task = asyncio.create_task(sub.capture(2.5))
+    await asyncio.sleep(0.1)
+    await ctl.page.click(".ch[data-ch=LFE] [data-act=test]")
+    cap = await task
+    check("低音炮“测试”播放 80 Hz 低音", band(cap["l"], 80) > 0.5, f"80Hz={band(cap['l'], 80):.2f}")
+
+    # switch the language back and forth on the control panel
+    await ctl.page.click("#langBtn")
+    zh = await ctl.ev("()=>({t: document.querySelector('.ch[data-ch=LFE] .ch-head span').textContent,"
+                      " m: $('ctlMasterMute').textContent, l: document.documentElement.lang, s: localStorage.getItem('sb.lang')})")
+    check("点“中文”切回中文：卡片、按钮即时更新并记住选择",
+          zh == {"t": "低音炮", "m": "全部静音", "l": "zh-CN", "s": "zh"}, str(zh))
+    await ctl.page.click("#langBtn")
+    en = await ctl.ev("()=>document.querySelector('#ctlTestAll').textContent.trim()")
+    check("再点“EN”回到英文", en == "Test every channel in turn", en)
+    if SHOTS:
+        await ctl.page.screenshot(path=str(SHOTS / "control_51_sub_en.png"), full_page=True)
+        await sub.page.screenshot(path=str(SHOTS / "phone_sub_zh.png"), full_page=True)
+        await fl.page.screenshot(path=str(SHOTS / "phone_fl_en.png"), full_page=True)
+
+    errs = {d.name: d.errors for d in (fl, sub, ctl) if d.errors}
+    check("场景 3 页面没有 JavaScript 错误", not errs, str(errs)[:200])
+    for d in (fl, sub, ctl):
+        await d.ctx.close()
+    await b.cleanup(None)
+
+
 async def main():
     async with async_playwright() as p:
         browser = await p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
         try:
             await scenario_quad(browser)
             await scenario_stereo(browser)
+            await scenario_sub_english(browser)
         finally:
             await browser.close()
     bad = [r for r in results if not r[1]]

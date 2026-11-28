@@ -6,8 +6,8 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0E0F11" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F1EFEA" media="(prefers-color-scheme: light)">
-<meta name="description" content="StereoBridge 4.0：把手机和平板变成 Windows 电脑的多声道环绕声扬声器。">
-<title>StereoBridge 4.0 · 多设备环绕声</title>
+<meta name="description" content="StereoBridge：把手机和平板变成 Windows 电脑的多声道环绕声扬声器 / Turn phones and tablets into surround speakers for a Windows PC.">
+<title>StereoBridge · 多设备环绕声</title>
 <!-- Web fonts are an enhancement: loaded without blocking render, system fonts are used when offline. -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -142,6 +142,14 @@ svg.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .speedlines i:nth-child(2){width:72%;animation-delay:60ms;opacity:.75}
 .speedlines i:nth-child(3){width:44%;animation-delay:120ms;opacity:.5}
 @keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+/* language switch: top-right of the masthead, the other language's name in its own script */
+.lang-btn{position:absolute;top:var(--s3);right:var(--s3);z-index:2;min-width:52px;min-height:44px;padding:0 var(--s3);
+  border-radius:var(--r-pill);border:1px solid rgba(242,240,235,.28);background:rgba(14,15,17,.55);color:#F2F0EB;
+  font:700 12px/1 var(--font-sans);letter-spacing:.06em;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  -webkit-tap-highlight-color:transparent;transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
+.masthead .brand{padding-right:64px}
+.lang-btn:hover{border-color:rgba(255,107,44,.7);background:rgba(14,15,17,.75)}
+.lang-btn:focus-visible{outline:2px solid #FF6B2C;outline-offset:2px}
 .brand{display:flex;align-items:center;gap:var(--s2);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(242,240,235,.78);font-weight:600}
 .brand svg{width:22px;height:22px;stroke:#FF6B2C}
 .display{font-size:clamp(30px,6.4vw,46px);line-height:1.04;font-weight:760;letter-spacing:-.025em;margin-top:var(--s3);color:#F7F5F0;
@@ -200,6 +208,7 @@ label[for=r-FR] .plan{--p-FR:var(--plan-on)}
 label[for=r-FC] .plan{--p-FC:var(--plan-on)}
 label[for=r-SL] .plan{--p-SL:var(--plan-on)}
 label[for=r-SR] .plan{--p-SR:var(--plan-on)}
+label[for=r-LFE] .plan{--p-LFE:var(--plan-on)}
 label[for=r-REAR] .plan{--p-SL:var(--plan-on);--p-SR:var(--plan-on)}
 label[for=r-CONTROL] .plan{color:var(--plan-on)}
 
@@ -360,7 +369,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .ch{
   position:relative;padding:var(--s4);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow);
   animation:rise var(--dur-base) var(--ease) both;transition:border-color var(--dur-fast) var(--ease)}
-.ch:nth-child(2){animation-delay:40ms}.ch:nth-child(3){animation-delay:80ms}.ch:nth-child(4){animation-delay:120ms}.ch:nth-child(5){animation-delay:160ms}
+.ch:nth-child(2){animation-delay:40ms}.ch:nth-child(3){animation-delay:80ms}.ch:nth-child(4){animation-delay:120ms}.ch:nth-child(5){animation-delay:160ms}.ch:nth-child(6){animation-delay:200ms}
 .ch:hover{border-color:var(--line-strong)}
 .ch:has(.dot.bad),.ch:has(.dot:not(.ok):not(.warn):not(.bad)){border-style:dashed;box-shadow:none;background:transparent}
 .ch-head{display:flex;align-items:center;gap:var(--s3)}
@@ -370,6 +379,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .ch[data-ch=SL] .ch-plan{--p-SL:var(--accent)}
 .ch[data-ch=SR] .ch-plan{--p-SR:var(--accent)}
 .ch[data-ch=FC] .ch-plan{--p-FC:var(--accent)}
+.ch[data-ch=LFE] .ch-plan{--p-LFE:var(--accent)}
 .ch-head b{font:700 22px/1 var(--font-mono);letter-spacing:.02em}
 .ch-head span{color:var(--text-2);font-size:13px}
 .dot{margin-left:auto;width:10px;height:10px;border-radius:50%;background:var(--idle);box-shadow:0 0 0 4px var(--surface-3)}
@@ -382,6 +392,8 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .ch .row output{min-width:58px}
 .ch-btns{display:flex;gap:var(--s2);margin-top:var(--s2)}
 .ch-btns .chip{flex:1}
+.ch .inline{margin-top:var(--s2)}
+.ch .bass-hint{margin-top:0}
 .ch-stat{font:500 11px/1.5 var(--font-mono);color:var(--text-3);margin-top:var(--s3);padding-top:var(--s3);border-top:1px dashed var(--line);font-variant-numeric:tabular-nums}
 .inline{display:flex;align-items:center;gap:var(--s3);min-height:44px;font-size:14px;font-weight:650;margin-top:var(--s3);cursor:pointer}
 #calMsg,#autoNote{font-size:13px;color:var(--text);margin-top:var(--s2);min-height:20px}
@@ -409,7 +421,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .card{padding:var(--s6)}
   .switch{grid-template-columns:repeat(4,1fr)}
   .switch label.wide{grid-column:span 2}
-  .switch label[for=r-CONTROL]{grid-column:1/-1}
+  .switch label[for=r-CONTROL]{grid-column:span 2}
   .switch label:not(.wide){flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:112px}
   .ctl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -421,9 +433,6 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .aside{position:sticky;top:var(--s6)}
   .ctl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .console-top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--s4)}
-}
-@media (min-width:1200px){
-  .layout.wide .ctl-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -445,6 +454,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
     <rect x="32" y="8" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-FR,transparent);stroke:var(--p-FR,currentColor)"/>
     <rect x="8" y="32" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-SL,transparent);stroke:var(--p-SL,currentColor)"/>
     <rect x="32" y="32" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-SR,transparent);stroke:var(--p-SR,currentColor)"/>
+    <rect x="19" y="35" width="10" height="6" rx="3" stroke-width="1.5" style="fill:var(--p-LFE,transparent);stroke:var(--p-LFE,currentColor)"/>
   </symbol>
   <symbol id="plan-ctl" viewBox="0 0 48 48">
     <rect x="3" y="3" width="42" height="42" rx="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/>
@@ -458,6 +468,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h3M11 17h9" fill="none"/><rect x="14" y="5" width="4" height="4" fill="none"/><rect x="7" y="15" width="4" height="4" fill="none"/></symbol>
   <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2.5 12h4l2.5-6.5 4.5 13 3-8.5 1.5 2h3.5" fill="none"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2" fill="none"/><circle cx="12" cy="14" r="3.6" fill="none"/><path d="M12 6.5v.6" fill="none"/></symbol>
+  <symbol id="i-sub" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none"/><circle cx="12" cy="12" r="5" fill="none"/><circle cx="12" cy="12" r="1.6" fill="none"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h3l2.5-6 4 12 3-9 2 3h3.5" fill="none"/></symbol>
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none"/><path d="M4.5 3.5v4h4" fill="none"/></symbol>
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none"/></symbol>
@@ -475,87 +486,92 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
       <img class="m-b" src="https://picsum.photos/id/145/1600/700?grayscale" alt="" width="1600" height="700" decoding="async" loading="lazy">
     </div>
     <div class="speedlines" aria-hidden="true"><i></i><i></i><i></i></div>
-    <div class="brand"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg>Multi-device surround · 局域网多声道</div>
-    <h1 class="display">StereoBridge<span class="badge">4.0</span></h1>
-    <p class="lede">把手机和平板变成 Windows 电脑的环绕声扬声器：前面两部手机播放前左/前右，后面一台平板播放后左+后右。只用两部手机时，仍是左右立体声。</p>
-    <nav class="steps" aria-label="使用步骤">
+    <button type="button" id="langBtn" class="lang-btn" lang="en" aria-label="Switch to English">EN</button>
+    <div class="brand"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg><span data-i18n="brand">Multi-device surround · 局域网多声道</span></div>
+    <h1 class="display">StereoBridge<span class="badge">4.1</span></h1>
+    <p class="lede" data-i18n="lede">把手机和平板变成 Windows 电脑的环绕声扬声器：前面两部手机播放前左/前右，后面一台平板播放后左+后右，还可以加前中和低音炮。只用两部手机时，仍是左右立体声。</p>
+    <nav class="steps" aria-label="使用步骤" data-i18n-attr="aria-label:navSteps">
       <ol>
-        <li><a href="#roleGroup"><span>01</span>选择角色</a></li>
-        <li><a href="#pinBlock"><span>02</span>输入配对码</a></li>
-        <li><a href="#ctaBlock"><span>03</span>开始</a></li>
+        <li><a href="#roleGroup" data-i18n="step1"><span>01</span>选择角色</a></li>
+        <li><a href="#pinBlock" data-i18n="step2"><span>02</span>输入配对码</a></li>
+        <li><a href="#ctaBlock" data-i18n="step3"><span>03</span>开始</a></li>
       </ol>
     </nav>
   </header>
 
   <div class="workspace">
     <section class="card setup reveal" style="--i:1" aria-labelledby="setupTitle">
-      <h2 id="setupTitle" class="sr-only">连接设置</h2>
+      <h2 id="setupTitle" class="sr-only" data-i18n="setupTitle">连接设置</h2>
       <fieldset id="roleGroup" class="block">
-        <legend class="step"><span class="step-no">01</span>这台设备的角色<span class="step-hint">每台设备选不同的角色</span></legend>
+        <legend class="step" data-i18n="roleLegend"><span class="step-no">01</span>这台设备的角色<span class="step-hint" data-i18n="roleHint">每台设备选不同的角色</span></legend>
         <div class="switch">
           <input class="vh" type="radio" name="role" id="r-FL" value="FL" checked>
-          <label for="r-FL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FL</b><span class="tile-name">前左</span></span></label>
+          <label for="r-FL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FL</b><span class="tile-name" data-i18n="nFL">前左</span></span></label>
           <input class="vh" type="radio" name="role" id="r-FR" value="FR">
-          <label for="r-FR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FR</b><span class="tile-name">前右</span></span></label>
+          <label for="r-FR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FR</b><span class="tile-name" data-i18n="nFR">前右</span></span></label>
           <input class="vh" type="radio" name="role" id="r-FC" value="FC">
-          <label class="wide" for="r-FC"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FC</b><span class="tile-name">前中（可选）</span><span class="tile-desc">放在中间的设备，例如电脑自己的喇叭，播放真正的中置声道</span></span></label>
+          <label class="wide" for="r-FC"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FC</b><span class="tile-name" data-i18n="nFCopt">前中（可选）</span><span class="tile-desc" data-i18n="dFC">放在中间的设备，例如电脑自己的喇叭，播放真正的中置声道</span></span></label>
           <input class="vh" type="radio" name="role" id="r-SL" value="SL">
-          <label for="r-SL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL</b><span class="tile-name">后左</span></span></label>
+          <label for="r-SL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL</b><span class="tile-name" data-i18n="nSL">后左</span></span></label>
           <input class="vh" type="radio" name="role" id="r-SR" value="SR">
-          <label for="r-SR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SR</b><span class="tile-name">后右</span></span></label>
+          <label for="r-SR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SR</b><span class="tile-name" data-i18n="nSR">后右</span></span></label>
           <input class="vh" type="radio" name="role" id="r-REAR" value="REAR">
-          <label class="wide" for="r-REAR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL + SR</b><span class="tile-name">后置立体声</span><span class="tile-desc">平板：一台设备同时播放后左和后右</span></span></label>
+          <label class="wide" for="r-REAR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL + SR</b><span class="tile-name" data-i18n="nREAR">后置立体声</span><span class="tile-desc" data-i18n="dREAR">平板：一台设备同时播放后左和后右</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-LFE" value="LFE">
+          <label class="wide" for="r-LFE"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>LFE</b><span class="tile-name" data-i18n="nLFEopt">低音炮（可选）</span><span class="tile-desc" data-i18n="dLFE">接了低音音箱或大蓝牙音箱的设备，播放低频效果声道和各声道的重低音</span></span></label>
           <input class="vh" type="radio" name="role" id="r-CONTROL" value="CONTROL">
-          <label class="wide" for="r-CONTROL"><svg class="plan" aria-hidden="true"><use href="#plan-ctl"/></svg><span class="tile-text"><b>控制面板</b><span class="tile-desc">查看各声道的音量、状态，并统一调节</span></span></label>
+          <label class="wide" for="r-CONTROL"><svg class="plan" aria-hidden="true"><use href="#plan-ctl"/></svg><span class="tile-text"><b data-i18n="nCONTROL">控制面板</b><span class="tile-desc" data-i18n="dCONTROL">查看各声道的音量、状态，并统一调节</span></span></label>
         </div>
       </fieldset>
 
       <div id="pinBlock" class="block">
-        <label class="field step" for="pin"><span class="step-no">02</span>配对码<span class="step-hint">电脑命令窗口里显示</span></label>
+        <label class="field step" for="pin" data-i18n="pinLabel"><span class="step-no">02</span>配对码<span class="step-hint" data-i18n="pinHint">电脑命令窗口里显示</span></label>
         <div class="pin-wrap">
           <svg class="ico" aria-hidden="true"><use href="#i-key"/></svg>
           <input id="pin" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
-                 inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="电脑窗口里的 6 位数字">
+                 inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="电脑窗口里的 6 位数字" data-i18n-attr="placeholder:pinPh">
         </div>
       </div>
 
-      <section id="tablet" class="subpanel" hidden aria-label="平板后置立体声工具">
-        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-tablet"/></svg><h2>平板后置立体声</h2></div>
-        <p>平板横放在头部后方，左侧喇叭播放后左 SL，右侧喇叭播放后右 SR。先用下面的测试确认左右没有反。</p>
-        <p class="sub"><b>① 本机喇叭测试</b>（不需要连接电脑）：应分别从平板的左侧、右侧发声。</p>
+      <section id="tablet" class="subpanel" hidden aria-label="平板后置立体声工具" data-i18n-attr="aria-label:tabletAria">
+        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-tablet"/></svg><h2 data-i18n="nREAR2">平板后置立体声</h2></div>
+        <p data-i18n="tabletP">平板横放在头部后方，左侧喇叭播放后左 SL，右侧喇叭播放后右 SR。先用下面的测试确认左右没有反。</p>
+        <p class="sub" data-i18n="tabletSub1" data-i18n-html><b>① 本机喇叭测试</b>（不需要连接电脑）：应分别从平板的左侧、右侧发声。</p>
         <div class="chips">
-          <button type="button" class="chip" id="spkL"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试左喇叭</button>
-          <button type="button" class="chip" id="spkR"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试右喇叭</button>
+          <button type="button" class="chip" id="spkL" data-i18n="spkL"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试左喇叭</button>
+          <button type="button" class="chip" id="spkR" data-i18n="spkR"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试右喇叭</button>
         </div>
-        <p class="sub"><b>② 系统声道测试</b>（需要先连接）：经电脑路由播放，验证 SL 和 SR 真的是两路独立声音。</p>
+        <p class="sub" data-i18n="tabletSub2" data-i18n-html><b>② 系统声道测试</b>（需要先连接）：经电脑路由播放，验证 SL 和 SR 真的是两路独立声音。</p>
         <div class="chips">
-          <button type="button" class="chip" id="sysSL"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后左 SL</button>
-          <button type="button" class="chip" id="sysSR"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后右 SR</button>
+          <button type="button" class="chip" id="sysSL" data-i18n="sysSL"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后左 SL</button>
+          <button type="button" class="chip" id="sysSR" data-i18n="sysSR"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后右 SR</button>
         </div>
-        <label class="swap"><input type="checkbox" class="toggle" id="swapLR"> 交换左右声道 <span id="swapState" class="swap-state"></span></label>
+        <label class="swap"><input type="checkbox" class="toggle" id="swapLR"> <span data-i18n="swapLabel">交换左右声道</span> <span id="swapState" class="swap-state"></span></label>
         <p id="tabletMsg" role="status" aria-live="polite"></p>
-        <p class="hint">如果「左喇叭」测试听起来在右边（有些设备横放后喇叭方向会随屏幕旋转），或者 SL 测试从右边响，就勾选「交换左右声道」。</p>
+        <p class="hint" data-i18n="swapHint">如果「左喇叭」测试听起来在右边（有些设备横放后喇叭方向会随屏幕旋转），或者 SL 测试从右边响，就勾选「交换左右声道」。</p>
       </section>
 
       <details id="adv">
-        <summary><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>高级设置</summary>
+        <summary data-i18n="advSummary"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg>高级设置</summary>
         <div class="adv-body">
-          <div class="row"><label for="delay">播放缓冲（所有设备共用）</label><output id="delayValue" for="delay">450 ms</output></div>
+          <div class="row"><label for="delay" data-i18n="delayLabel">播放缓冲（所有设备共用）</label><output id="delayValue" for="delay">450 ms</output></div>
           <input id="delay" type="range" min="220" max="1200" step="10" value="450">
           <div class="chips" id="presets">
-            <button type="button" class="chip" data-v="300">低延迟</button>
-            <button type="button" class="chip" data-v="450">均衡</button>
-            <button type="button" class="chip" data-v="800">更稳</button>
+            <button type="button" class="chip" data-v="300" data-i18n="preLow">低延迟</button>
+            <button type="button" class="chip" data-v="450" data-i18n="preMid">均衡</button>
+            <button type="button" class="chip" data-v="800" data-i18n="preHigh">更稳</button>
           </div>
-          <p class="hint">缓冲越大越不容易卡顿，但声音出得越晚。所有设备使用同一个缓冲，这样才能保持同步；网络差、经常卡顿就调大（控制面板里可开启自动缓冲）。</p>
+          <p class="hint" data-i18n="delayHint">缓冲越大越不容易卡顿，但声音出得越晚。所有设备使用同一个缓冲，这样才能保持同步；网络差、经常卡顿就调大（控制面板里可开启自动缓冲）。</p>
 
-          <div class="row" style="margin-top:var(--s6)"><label for="trim">同步微调（仅本设备）</label><output id="trimValue" for="trim">0 ms</output></div>
+          <div class="row" style="margin-top:var(--s6)"><label for="trim" data-i18n="trimLabel">同步微调（仅本设备）</label><output id="trimValue" for="trim">0 ms</output></div>
           <input id="trim" type="range" min="-300" max="300" step="1" value="0">
-          <div class="chips"><button type="button" class="chip" id="trimReset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>归零</button></div>
-          <p class="hint">两台设备听起来对不齐时，把声音偏早的那一台调大（更晚播放），每次 20–50 ms。更方便的是在控制面板里点「自动校准」，或为每个声道单独调整。每台设备自身的输出延迟（包括蓝牙）已自动补偿。</p>
+          <div class="chips"><button type="button" class="chip" id="trimReset" data-i18n="trimReset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>归零</button></div>
+          <p class="hint" data-i18n="trimHint">两台设备听起来对不齐时，把声音偏早的那一台调大（更晚播放），每次 20–50 ms。更方便的是在控制面板里点「自动校准」，或为每个声道单独调整。每台设备自身的输出延迟（包括蓝牙）已自动补偿。</p>
 
-          <label class="inline" style="margin-top:var(--s5)"><input type="checkbox" class="toggle" id="hpf"> 低音保护（减少小喇叭破音）</label>
-          <p class="hint">滤掉手机 / 平板喇叭放不出来的重低音（120 Hz 以下），避免喇叭被推到失真。手机和平板默认开启；接了蓝牙音箱或耳机想保留低音时可以关掉。</p>
+          <div id="hpfRow">
+            <label class="inline" style="margin-top:var(--s5)"><input type="checkbox" class="toggle" id="hpf"> <span data-i18n="hpfLabel">低音保护（减少小喇叭破音）</span></label>
+            <p class="hint" data-i18n="hpfHint">滤掉手机 / 平板喇叭放不出来的重低音（120 Hz 以下），避免喇叭被推到失真。手机和平板默认开启；接了蓝牙音箱或耳机想保留低音时可以关掉。</p>
+          </div>
         </div>
       </details>
 
@@ -565,65 +581,71 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
       </div>
     </section>
 
-    <aside class="aside reveal" style="--i:2" aria-label="状态与提示">
-      <section id="panel" class="card" aria-label="连接状态">
-        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg><h2>连接状态</h2></div>
+    <aside class="aside reveal" style="--i:2" aria-label="状态与提示" data-i18n-attr="aria-label:asideAria">
+      <section id="panel" class="card" aria-label="连接状态" data-i18n-attr="aria-label:panelTitle">
+        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-activity"/></svg><h2 data-i18n="panelTitle">连接状态</h2></div>
         <div class="panel-head">
           <span id="pill" class="pill idle">未连接</span>
           <div class="meter" id="meterWrap" aria-hidden="true"><i id="meterBar"></i></div>
         </div>
         <p id="msg" role="status" aria-live="polite"></p>
         <dl class="stats" id="statsBox">
-          <div><dt>声道</dt><dd id="stCh">—</dd></div>
-          <div><dt>往返延迟</dt><dd id="stRtt">—</dd></div>
-          <div><dt>缓冲余量</dt><dd id="stBuf">—</dd></div>
-          <div><dt>输出延迟</dt><dd id="stLat">—</dd></div>
-          <div><dt>卡顿</dt><dd id="stGlitch">—</dd></div>
+          <div><dt data-i18n="stCh">声道</dt><dd id="stCh">—</dd></div>
+          <div><dt data-i18n="stRtt">往返延迟</dt><dd id="stRtt">—</dd></div>
+          <div><dt data-i18n="stBuf">缓冲余量</dt><dd id="stBuf">—</dd></div>
+          <div><dt data-i18n="stLat">输出延迟</dt><dd id="stLat">—</dd></div>
+          <div><dt data-i18n="stGlitch">卡顿</dt><dd id="stGlitch">—</dd></div>
         </dl>
         <ul id="tips" class="tips" hidden aria-live="polite"></ul>
       </section>
 
       <div id="srcBanner" class="banner" hidden role="status"></div>
 
-      <section id="fcNote" class="card" hidden aria-label="前中 FC 设备说明">
-        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg><h2>前中 FC</h2></div>
-        <p>FC 播放 5.1 / 7.1 里<b>真正的中置声道</b>（对白、人声）。有 FC 设备连接时，中置不再混进前左 / 前右；没有时仍然混进去，对白不会丢。</p>
-        <p class="hint" style="margin-top:var(--s3)"><b>如果这台设备就是运行服务的电脑本身：</b>必须先在 Windows「设置 → 系统 → 声音 → 音量合成器」里，把这个浏览器的输出设备改成电脑自带的扬声器（例如 Speakers (Realtek)），<b>不能是 CABLE Input</b>，否则声音会被重新捕获，形成回声并越来越响。</p>
+      <section id="fcNote" class="card" hidden aria-label="前中 FC 设备说明" data-i18n-attr="aria-label:fcAria">
+        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg><h2 data-i18n="fcTitle">前中 FC</h2></div>
+        <p data-i18n="fcP" data-i18n-html>FC 播放 5.1 / 7.1 里<b>真正的中置声道</b>（对白、人声）。有 FC 设备连接时，中置不再混进前左 / 前右；没有时仍然混进去，对白不会丢。</p>
+        <p class="hint" style="margin-top:var(--s3)" data-i18n="fcHint" data-i18n-html><b>如果这台设备就是运行服务的电脑本身：</b>必须先在 Windows「设置 → 系统 → 声音 → 音量合成器」里，把这个浏览器的输出设备改成电脑自带的扬声器（例如 Speakers (Realtek)），<b>不能是 CABLE Input</b>，否则声音会被重新捕获，形成回声并越来越响。</p>
+      </section>
+
+      <section id="lfeNote" class="card" hidden aria-label="低音炮 LFE 设备说明" data-i18n-attr="aria-label:lfeAria">
+        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-sub"/></svg><h2 data-i18n="lfeTitle">低音炮 LFE</h2></div>
+        <p data-i18n="lfeP" data-i18n-html>低音炮播放 5.1 / 7.1 里的<b>低频效果声道（LFE）</b>；开启低音管理（默认）时，还会加上各声道 120 Hz 以下的重低音，这样普通立体声音乐也有低音。电脑已做 120 Hz 低通，这台设备只会收到低频。</p>
+        <p class="hint" style="margin-top:var(--s3)" data-i18n="lfeHint" data-i18n-html><b>手机自带喇叭放不出低音：</b>请把这台设备连到有源低音音箱、功放或大尺寸蓝牙音箱上（蓝牙延迟会自动补偿），放在地面或墙角效果最好。这台设备上的「低音保护」会自动关闭。</p>
       </section>
     </aside>
   </div>
 
-  <section id="ctl" hidden aria-label="4.0 环绕声控制面板">
+  <section id="ctl" hidden aria-label="环绕声控制面板" data-i18n-attr="aria-label:ctlAria">
     <div class="console-top">
       <div class="card ctl-shared ctl-master console-master">
-        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg><h2>总音量（同时控制 FL / FR / SL / SR / FC）</h2></div>
-        <div class="row"><label for="ctlMasterVol">总音量</label><output id="ctlMasterOut" for="ctlMasterVol">100%</output></div>
-        <input id="ctlMasterVol" type="range" min="0" max="150" step="1" value="100" aria-label="总音量">
+        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg><h2 data-i18n="masterTitle">总音量（同时控制所有声道）</h2></div>
+        <div class="row"><label for="ctlMasterVol" data-i18n="masterLabel">总音量</label><output id="ctlMasterOut" for="ctlMasterVol">100%</output></div>
+        <input id="ctlMasterVol" type="range" min="0" max="150" step="1" value="100" aria-label="总音量" data-i18n-attr="aria-label:masterLabel">
         <div class="chips"><button type="button" class="chip" id="ctlMasterMute">全部静音</button></div>
-        <p class="hint">总音量会按比例同时调整所有声道，各声道之间调好的音量差别不变。下面每个声道的音量条仍可单独微调。</p>
+        <p class="hint" data-i18n="masterHint">总音量会按比例同时调整所有声道，各声道之间调好的音量差别不变。下面每个声道的音量条仍可单独微调。</p>
       </div>
       <div class="card ctl-shared">
-        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg><h2>同步与测试</h2></div>
-        <div class="row"><label for="ctlDelay">共享播放缓冲</label><output id="ctlDelayValue" for="ctlDelay">450 ms</output></div>
+        <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg><h2 data-i18n="syncTitle">同步与测试</h2></div>
+        <div class="row"><label for="ctlDelay" data-i18n="ctlDelayLabel">共享播放缓冲</label><output id="ctlDelayValue" for="ctlDelay">450 ms</output></div>
         <input id="ctlDelay" type="range" min="220" max="1200" step="10" value="450">
-        <label class="inline"><input type="checkbox" class="toggle" id="ctlAuto" checked> 自动缓冲（持续卡顿时自动加大；网络稳定 1 分钟后平滑降回你设定的值）</label>
+        <label class="inline"><input type="checkbox" class="toggle" id="ctlAuto" checked> <span data-i18n="ctlAutoLabel">自动缓冲（持续卡顿时自动加大；网络稳定 1 分钟后平滑降回你设定的值）</span></label>
         <p id="autoNote" role="status"></p>
         <div class="chips">
-          <button type="button" class="chip" id="ctlTestAll"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>依次测试所有声道</button>
-          <button type="button" class="chip" id="ctlCal"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg>自动校准（电脑麦克风）</button>
-          <button type="button" class="chip" id="ctlReset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>音量与补偿归零</button>
+          <button type="button" class="chip" id="ctlTestAll" data-i18n="testAll"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>依次测试所有声道</button>
+          <button type="button" class="chip" id="ctlCal" data-i18n="calBtn"><svg class="ico" aria-hidden="true"><use href="#i-mic"/></svg>自动校准（电脑麦克风）</button>
+          <button type="button" class="chip" id="ctlReset" data-i18n="resetBtn"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>音量与补偿归零</button>
         </div>
         <p id="calMsg" role="status" aria-live="polite"></p>
-        <p class="hint">自动校准：把电脑放在听音位置，程序会让每个声道依次发出“滴”声，用电脑麦克风测出各设备的实际延迟差并自动补偿。测试声顺序为 前左 → 前右 → 后右 → 后左。</p>
+        <p class="hint" data-i18n="calHint">自动校准：把电脑放在听音位置，程序会让每个声道依次发出“滴”声，用电脑麦克风测出各设备的实际延迟差并自动补偿。测试声顺序为 前左 → 前右 → 后右 → 后左（连接了前中 / 低音炮时也包括它们，低音炮的测试音是 80 Hz 低音）。</p>
       </div>
     </div>
     <div class="ctl-grid" id="ctlGrid"></div>
     <div id="joinCard" class="card join-card" hidden>
-      <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-qr"/></svg><h2>扫码加入</h2></div>
+      <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-qr"/></svg><h2 data-i18n="joinTitle">扫码加入</h2></div>
       <div class="join-body">
-        <svg id="joinQr" class="join-qr" role="img" aria-label="加入链接的二维码（已包含配对码）"></svg>
+        <svg id="joinQr" class="join-qr" role="img" aria-label="加入链接的二维码（已包含配对码）" data-i18n-attr="aria-label:joinQrAria"></svg>
         <div>
-          <p>用手机相机扫描这个二维码，直接打开播放页面，配对码已自动填好，只需选角色并点开始。电脑启动服务的黑色窗口里也有同一个二维码。</p>
+          <p data-i18n="joinP">用手机相机扫描这个二维码，直接打开播放页面，配对码已自动填好，只需选角色并点开始。电脑启动服务的黑色窗口里也有同一个二维码。</p>
           <ul id="joinList" class="join-list"></ul>
         </div>
       </div>
@@ -632,18 +654,16 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
   <footer class="foot">
     <svg class="ico" aria-hidden="true"><use href="#i-info"/></svg>
-    <p class="note">手机播放的是单声道：所选声道会同时从手机两侧扬声器输出，请给每台设备选不同的角色。同步是近似对齐，不是毫秒级。切到后台或锁屏后音频可能被系统暂停。<span id="wakeNote"></span></p>
+    <p class="note"><span data-i18n="footNote">手机播放的是单声道：所选声道会同时从手机两侧扬声器输出，请给每台设备选不同的角色。同步是近似对齐，不是毫秒级。切到后台或锁屏后音频可能被系统暂停。</span><span id="wakeNote"></span></p>
   </footer>
 </main>
 
 <script>
 'use strict';
-const APP_VERSION = '4.0.0';     // must match server.APP_VERSION; a mismatch asks the user to reload
+const APP_VERSION = '4.1.0';     // must match server.APP_VERSION; a mismatch asks the user to reload
 const RATE = 48000, CAPACITY = RATE * 5;
-const ROLES = ['FL', 'FR', 'SL', 'SR', 'FC'];
-const ROLE_NAMES = {FL: '前左', FR: '前右', SL: '后左', SR: '后右', FC: '前中'};
-const ROLE_SHORT = {FL: 'FL', FR: 'FR', SL: 'SL', SR: 'SR', REAR: 'SL+SR', CONTROL: '面板'};
-const LAYOUT_NAMES = {quad: '4.0（四声道）', '5.1': '5.1', '7.1': '7.1', stereo: '立体声', mono: '单声道'};
+const ROLES = ['FL', 'FR', 'SL', 'SR', 'FC', 'LFE'];
+const OPTIONAL = ['FC', 'LFE'];  // without such a device the centre is folded into FL/FR, LFE is dropped
 const $ = (id) => document.getElementById(id);
 const UA = navigator.userAgent || '';
 const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
@@ -651,11 +671,110 @@ const IS_MOBILE = IS_IOS || /Android|Mobile|HarmonyOS/.test(UA);
 // Phones get a bigger ScriptProcessor buffer: a 2048-frame (43 ms) buffer underruns - crackles - as soon as
 // a low-end phone's main thread is busy for a moment.  The extra delay is compensated (see audibleDelay).
 const BUFFER_SIZE = IS_MOBILE ? 4096 : 2048;
-const ROLE_LABEL = {FL: '前左 FL', FR: '前右 FR', FC: '前中 FC', SL: '后左 SL', SR: '后右 SR', REAR: '后置立体声', CONTROL: '控制面板'};
 const store = {
   get(k, d){ try{ const v = localStorage.getItem('sb.' + k); return v === null ? d : v; }catch{ return d; } },
   set(k, v){ try{ localStorage.setItem('sb.' + k, String(v)); }catch{} }
 };
+
+// ---- language ----
+// Chinese is written in the markup and next to every English string in the code: tr('中文', 'English').
+// Static markup carries data-i18n="key" (text) / data-i18n-html (markup) / data-i18n-attr="attr:key";
+// its Chinese original is read from the page itself, its English comes from EN below.
+let lang = (() => {
+  const saved = store.get('lang', null);
+  if(saved === 'zh' || saved === 'en') return saved;
+  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || '';
+  return /^zh\b/i.test(nav) ? 'zh' : 'en';
+})();
+function tr(zh, en){ return lang === 'en' ? en : zh; }
+function srv(obj, key){                      // a server message in the page's language (old servers: Chinese only)
+  if(!obj) return '';
+  return (lang === 'en' && typeof obj[key + '_en'] === 'string' && obj[key + '_en']) ? obj[key + '_en'] : (obj[key] || '');
+}
+const EN = {
+  brand: 'Multi-device surround · LAN multi-channel',
+  lede: 'Turn phones and tablets into surround speakers for your Windows PC: two phones in front play front left / right, a tablet behind you plays rear left + right, and a centre and a subwoofer can join too. With just two phones it is still plain stereo.',
+  navSteps: 'Steps', step1: 'Choose role', step2: 'Pairing code', step3: 'Start',
+  setupTitle: 'Connection setup', roleLegend: 'Role of this device', roleHint: 'Give every device a different role',
+  nFL: 'Front left', nFR: 'Front right', nSL: 'Rear left', nSR: 'Rear right',
+  nFCopt: 'Centre (optional)', dFC: 'A device in the middle, e.g. the PC\'s own speakers, playing the real centre channel',
+  nREAR: 'Rear stereo', dREAR: 'Tablet: one device plays both rear left and rear right',
+  nLFEopt: 'Subwoofer (optional)', dLFE: 'A device connected to a subwoofer or a big Bluetooth speaker: plays the LFE channel and the deep bass of every channel',
+  nCONTROL: 'Control panel', dCONTROL: 'See every channel\'s level and status, adjust them all in one place',
+  pinLabel: 'Pairing code', pinHint: 'Shown in the PC\'s console window', pinPh: '6 digits from the PC window',
+  tabletAria: 'Tablet rear stereo tools', nREAR2: 'Tablet rear stereo',
+  tabletP: 'Place the tablet in landscape behind your head: its left speaker plays rear left SL, its right speaker rear right SR. Use the tests below to check left and right are not swapped.',
+  tabletSub1: '<b>① Speaker test</b> (no PC needed): the sound should come from the tablet\'s left side, then its right side.',
+  spkL: 'Test left speaker', spkR: 'Test right speaker',
+  tabletSub2: '<b>② System channel test</b> (connect first): played through the PC\'s routing, proving SL and SR are two independent channels.',
+  sysSL: 'Test rear left SL', sysSR: 'Test rear right SR', swapLabel: 'Swap left and right',
+  swapHint: 'If the "left speaker" test sounds on the right (on some devices the speakers follow the screen rotation), or the SL test plays on the right, turn on "Swap left and right".',
+  advSummary: 'Advanced settings', delayLabel: 'Playback buffer (shared by all devices)',
+  preLow: 'Low latency', preMid: 'Balanced', preHigh: 'More stable',
+  delayHint: 'A bigger buffer means fewer dropouts but later sound. Every device uses the same buffer so they stay in sync; raise it on a poor network (the control panel can do it automatically).',
+  trimLabel: 'Sync trim (this device only)', trimReset: 'Reset',
+  trimHint: 'If two devices sound out of step, raise the one that plays early (it then plays later), 20–50 ms at a time. Easier: Auto calibrate in the control panel, or adjust each channel there. Each device\'s own output latency (Bluetooth included) is already compensated.',
+  hpfLabel: 'Bass protection (less distortion on small speakers)',
+  hpfHint: 'Removes the deep bass (below 120 Hz) that phone / tablet speakers cannot play anyway, so they are not driven into distortion. On by default on phones and tablets; turn it off when a Bluetooth speaker or headphones should keep the bass.',
+  asideAria: 'Status and tips', panelTitle: 'Connection status',
+  stCh: 'Channel', stRtt: 'Round trip', stBuf: 'Buffer left', stLat: 'Output',stGlitch: 'Dropouts',
+  fcAria: 'About the centre FC device', fcTitle: 'Centre FC',
+  fcP: 'FC plays the <b>real centre channel</b> of 5.1 / 7.1 (dialogue, vocals). While an FC device is connected the centre is no longer mixed into front left / right; without one it still is, so dialogue is never lost.',
+  fcHint: '<b>If this device is the PC running the service:</b> first set this browser\'s output in Windows Settings → System → Sound → Volume mixer to the PC\'s own speakers (e.g. Speakers (Realtek)), <b>not CABLE Input</b> - otherwise the sound is captured again and builds up into a loud echo.',
+  lfeAria: 'About the subwoofer LFE device', lfeTitle: 'Subwoofer LFE',
+  lfeP: 'The subwoofer plays the <b>low-frequency effects channel (LFE)</b> of 5.1 / 7.1. With bass management on (the default) it also gets the bass below 120 Hz of every channel, so plain stereo music has bass too. The PC applies a 120 Hz low-pass, so this device only receives bass.',
+  lfeHint: '<b>A phone\'s own speaker cannot play bass:</b> connect this device to a powered subwoofer, an amplifier or a big Bluetooth speaker (Bluetooth latency is compensated automatically); on the floor or in a corner sounds best. "Bass protection" is switched off on this device automatically.',
+  ctlAria: 'Surround control panel', masterTitle: 'Master volume (all channels)', masterLabel: 'Master volume',
+  masterHint: 'The master volume scales every channel together, so the balance you set between them stays the same. Each channel\'s own slider below still fine-tunes it.',
+  syncTitle: 'Sync and test', ctlDelayLabel: 'Shared playback buffer',
+  ctlAutoLabel: 'Automatic buffer (raised on repeated dropouts; glides back to your value after a stable minute)',
+  testAll: 'Test every channel in turn', calBtn: 'Auto calibrate (PC microphone)', resetBtn: 'Reset volume and compensation',
+  calHint: 'Auto calibrate: put the PC at the listening position. Each channel beeps in turn, the PC microphone measures how late each device really is and compensates. The order is front left → front right → rear right → rear left (plus centre / subwoofer when connected; the subwoofer test is an 80 Hz bass tone).',
+  joinTitle: 'Scan to join', joinQrAria: 'QR code of the join link (pairing code included)',
+  joinP: 'Scan this QR code with a phone camera: it opens the player page with the pairing code filled in - just pick a role and tap Start. The PC\'s console window shows the same code.',
+  footNote: 'A phone plays one channel: the chosen channel comes out of both of its speakers, so give every device a different role. Sync is close alignment, not sample-accurate. In the background or with the screen locked the system may pause audio.'
+};
+const zhOrig = new Map();                   // element -> its Chinese text / markup / attributes
+function directText(el){ return Array.from(el.childNodes).find(n => n.nodeType === 3 && n.data.trim()); }
+function applyStatic(){
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.dataset.i18n, html = el.hasAttribute('data-i18n-html');
+    const node = html ? null : directText(el);
+    if(!zhOrig.has(el)) zhOrig.set(el, html ? el.innerHTML : (node ? node.data : ''));
+    const zh = zhOrig.get(el), en = EN[key];
+    const want = lang === 'en' && en !== undefined ? en : zh;
+    if(html){ if(el.innerHTML !== want) el.innerHTML = want; }
+    else if(node && node.data !== want) node.data = want;
+  });
+  document.querySelectorAll('[data-i18n-attr]').forEach(el => {
+    if(!zhAttr.has(el)) zhAttr.set(el, {});
+    const orig = zhAttr.get(el);
+    for(const pair of el.dataset.i18nAttr.split(',')){
+      const [attr, key] = pair.split(':');
+      if(!(attr in orig)) orig[attr] = el.getAttribute(attr) || '';
+      el.setAttribute(attr, lang === 'en' && EN[key] !== undefined ? EN[key] : orig[attr]);
+    }
+  });
+}
+const zhAttr = new Map();                   // element -> {attribute: Chinese original}
+
+const NAMES = {
+  zh: {FL: '前左', FR: '前右', SL: '后左', SR: '后右', FC: '前中', LFE: '低音炮'},
+  en: {FL: 'Front left', FR: 'Front right', SL: 'Rear left', SR: 'Rear right', FC: 'Centre', LFE: 'Subwoofer'}
+};
+function roleName(ch){ return NAMES[lang][ch] || ch; }
+function roleLabel(role){
+  if(role === 'REAR') return tr('后置立体声', 'Rear stereo');
+  if(role === 'CONTROL') return tr('控制面板', 'Control panel');
+  return roleName(role) + ' ' + role;
+}
+function roleShort(role){
+  return role === 'REAR' ? 'SL+SR' : role === 'CONTROL' ? tr('面板', 'Panel') : role;
+}
+function layoutName(l){
+  const m = {quad: tr('4.0（四声道）', '4.0 (quad)'), '5.1': '5.1', '7.1': '7.1', stereo: tr('立体声', 'stereo'), mono: tr('单声道', 'mono')};
+  return m[l] || l;
+}
 
 // ---- state ----
 const rings = [new Float32Array(CAPACITY), new Float32Array(CAPACITY)];
@@ -667,23 +786,28 @@ let anchorFrame = null, anchorMs = null, offsetMs = null, latestFrame = 0, skewR
 let syncId = 0, bestRtt = Infinity; const syncPending = new Map();
 let packets = 0, glitches = 0, lastGlitchAt = 0, lastPacketAt = 0;
 let hello = false, playing = false, peak = 0, level = 0, retries = 0;
-let delayMs = 450, swapLR = false, autoBuf = true, source = null, lastLabel = '';
-let trims = {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0}, trimShown = 0;
+let delayMs = 450, swapLR = false, autoBuf = true, bassRedirect = true, source = null, lastLabel = '', lastCode = 'idle';
+let trims = {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0, LFE: 0}, trimShown = 0;
 let syncTimer = null, statsTimer = null, retryTimer = null, rafId = 0;
-let endMsg = null, ctl = null;
+let endMsg = null, ctl = null, joinList = [];
 let latMs = null;                // smoothed time from "buffer filled" to "sound leaves the speaker" (ms)
 let hpfOn = false, hpfNode = null, silentEl = null, resumeTimer = 0, meterTick = 0;
 let duplicates = [], tipsShown = '', serverVersion = null;
-const ctlLevel = {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0};
-const IDLE_HINT = '选好角色、输入配对码后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。';
+const ctlLevel = {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0, LFE: 0};
+function idleHint(){
+  return tr('选好角色、输入配对码后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。',
+            'Choose a role, enter the pairing code and tap Start. Keep this page in the foreground and set a long auto-lock time on the device.');
+}
 
 // ---- helpers ----
 function setText(el, t){ if(el.textContent !== t) el.textContent = t; }
 function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 function fmtTrim(v){ return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' ms'; }
 function selectedRole(){ return document.querySelector('input[name="role"]:checked').value; }
+function currentRole(){ return session ? session.role : selectedRole(); }
 function channelsFor(role){ return role === 'REAR' ? ['SL', 'SR'] : ROLES.includes(role) ? [role] : []; }
 function isRear(role){ return role === 'SL' || role === 'SR' || role === 'REAR'; }
+function hasLfe(src){ return !!src && (src.lfe === true || src.layout === '5.1' || src.layout === '7.1'); }
 function deviceName(){
   const ua = navigator.userAgent || '';
   if(/iPhone/.test(ua)) return 'iPhone';
@@ -692,7 +816,7 @@ function deviceName(){
   if(a) return a[1].trim();
   if(/Windows/.test(ua)) return 'Windows';
   if(/Macintosh/.test(ua)) return 'Mac';
-  return '设备';
+  return tr('设备', 'Device');
 }
 
 function resetClock(){
@@ -838,7 +962,7 @@ function receiveAudio(buffer){
 
 function openAudio(){
   const AC = window.AudioContext || window.webkitAudioContext;
-  if(!AC) throw new Error('此浏览器不支持 Web Audio API。');
+  if(!AC) throw new Error(tr('此浏览器不支持 Web Audio API。', 'This browser does not support the Web Audio API.'));
   // Create and resume inside a tap handler (required by iOS Safari).
   try{ ctx = new AC({latencyHint: 'interactive', sampleRate: RATE}); }
   catch{ ctx = new AC({latencyHint: 'interactive'}); }
@@ -854,11 +978,12 @@ function openAudio(){
 }
 // Bass protection: phone/tablet speakers cannot reproduce deep bass; driving them with it only makes them
 // distort ("破音").  A 120 Hz high-pass in front of the output removes what they cannot play anyway.
+// Never on the subwoofer: its feed IS the bass below 120 Hz (low-passed on the PC).
 function connectOutput(){
   if(!ctx || !node) return;
   try{ node.disconnect(); }catch{}
   if(hpfNode){ try{ hpfNode.disconnect(); }catch{} hpfNode = null; }
-  if(hpfOn){
+  if(hpfOn && currentRole() !== 'LFE'){
     hpfNode = ctx.createBiquadFilter();
     hpfNode.type = 'highpass'; hpfNode.frequency.value = 120; hpfNode.Q.value = 0.707;
     node.connect(hpfNode); hpfNode.connect(ctx.destination);
@@ -893,6 +1018,14 @@ function silentWavUrl(){
   for(let i = 0; i < n; i++) v.setUint8(44 + i, 128);               // 8-bit PCM silence
   return URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
 }
+function mediaMetadata(role){
+  try{
+    if('mediaSession' in navigator && window.MediaMetadata)
+      navigator.mediaSession.metadata = new MediaMetadata({title: 'StereoBridge · ' + roleLabel(role),
+                                                          artist: tr('多设备环绕声', 'Multi-device surround'),
+                                                          album: 'StereoBridge ' + APP_VERSION});
+  }catch{}
+}
 function holdAudioSession(role){
   try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch{}
   if(!IS_MOBILE || role === 'CONTROL') return;
@@ -905,8 +1038,7 @@ function holdAudioSession(role){
   }catch{}
   try{
     if('mediaSession' in navigator && window.MediaMetadata){
-      navigator.mediaSession.metadata = new MediaMetadata({title: 'StereoBridge · ' + (ROLE_LABEL[role] || role),
-                                                          artist: '多设备环绕声', album: 'StereoBridge 4.0'});
+      mediaMetadata(role);
       navigator.mediaSession.playbackState = 'playing';
       for(const a of ['pause', 'stop']){
         try{ navigator.mediaSession.setActionHandler(a, () => { if(running) stop(); }); }catch{}
@@ -968,12 +1100,14 @@ function openSocket(){
     let m; try{ m = JSON.parse(ev.data); }catch{ return; }
     if(m.type === 'error'){
       cleanUp();
-      const why = m.message || '配对码错误';
-      if(why.includes('配对码')){ store.set('pin', ''); $('pin').value = ''; }  // forget a code the server rejects
+      const why = srv(m, 'message') || tr('配对码错误', 'Wrong pairing code');
+      const pinWrong = m.code === 'pin' || (!m.code && String(m.message || '').includes('配对码'));
+      if(pinWrong){ store.set('pin', ''); $('pin').value = ''; }  // forget a code the server rejects
       // Only the wrong-PIN case needs the "check the code" advice; a lockout message stands on its own.
-      showEnd('bad', '连接被拒绝', why.includes('配对码')
-        ? why + '。请核对电脑窗口里的配对码（只有用 --new-pin 启动时才会换新的）。'
-        : why + '。');
+      showEnd('bad', tr('连接被拒绝', 'Connection refused'), pinWrong
+        ? why + tr('。请核对电脑窗口里的配对码（只有用 --new-pin 启动时才会换新的）。',
+                   '. Check the pairing code in the PC window (it only changes when started with --new-pin).')
+        : why + tr('。', '.'));
     }else if(m.type === 'hello') onHello(m);
     else if(m.type === 'sync') receiveSync(m);
     else if(m.type === 'config') applyConfig(m);
@@ -1001,9 +1135,11 @@ function scheduleRetry(){
   const limit = everConnected ? 60 : 3;
   if(retries > limit){
     cleanUp();
-    showEnd('bad', '无法连接', everConnected
-      ? '连接中断且多次重连失败。请确认电脑上的服务还在运行，然后重新开始。'
-      : '连不上电脑。请检查网址里的 IP、两边是否在同一网络，以及 Windows 防火墙是否放行。');
+    showEnd('bad', tr('无法连接', 'Cannot connect'), everConnected
+      ? tr('连接中断且多次重连失败。请确认电脑上的服务还在运行，然后重新开始。',
+           'The connection dropped and reconnecting failed repeatedly. Check that the service is still running on the PC, then start again.')
+      : tr('连不上电脑。请检查网址里的 IP、两边是否在同一网络，以及 Windows 防火墙是否放行。',
+           'Cannot reach the PC. Check the IP in the address, that both are on the same network, and that Windows Firewall allows it.'));
     return;
   }
   phase = 'reconnecting';
@@ -1034,7 +1170,8 @@ function bufferAhead(){
 function sendStats(){
   if(!hello || !voices.length) return;
   send({type: 'stats', rtt: offsetMs === null ? null : Math.round(bestRtt * 10) / 10,
-        ahead: bufferAhead(), lat: latMs === null ? null : Math.round(latMs), glitches, state: lastLabel});
+        ahead: bufferAhead(), lat: latMs === null ? null : Math.round(latMs), glitches,
+        state: lastLabel, code: lastCode});
 }
 
 // ---- shared configuration pushed by the server ----
@@ -1068,6 +1205,7 @@ function applyConfig(c){
     delayMs = c.delay; showDelay();
   }
   if(typeof c.auto === 'boolean'){ autoBuf = c.auto; $('ctlAuto').checked = autoBuf; }
+  if(typeof c.bass === 'boolean') bassRedirect = c.bass;
   if(c.trims && typeof c.trims === 'object'){
     for(const k of ROLES){
       if(typeof c.trims[k] !== 'number') continue;
@@ -1083,65 +1221,72 @@ function applyConfig(c){
 // ---- UI ----
 function renderBanner(){
   const b = $('srcBanner');
-  const role = session ? session.role : selectedRole();
+  const role = currentRole();
   const show = running && source && (role === 'CONTROL' || isRear(role));
   b.hidden = !show;
   if(!show) return;
-  const layout = LAYOUT_NAMES[source.layout] || source.layout;
+  const layout = layoutName(source.layout);
+  const t = document.createElement('div');
+  const n = document.createElement('div'); n.textContent = srv(source, 'note');
   if(source.real_surround){
     b.className = 'banner ok';
-    b.innerHTML = '';
-    const t = document.createElement('div');
-    t.innerHTML = '<b>真实多声道输入：' + layout + '</b>　输出格式：PCM 声道型 4.0（不是 Dolby Atmos）';
-    const n = document.createElement('div'); n.textContent = source.note || '';
-    b.append(t, n);
+    t.innerHTML = tr('<b>真实多声道输入：' + layout + '</b>　输出格式：PCM 声道型 4.0 / 5.1（不是 Dolby Atmos）',
+                     '<b>Real multi-channel input: ' + layout + '</b> · Output: PCM channel-based 4.0 / 5.1 (not Dolby Atmos)');
   }else{
     b.className = 'banner warn';
-    b.innerHTML = '';
-    const t = document.createElement('div');
-    t.innerHTML = '<b>当前不是真实 4.0 环绕声</b>（电脑只输出' + layout + '）';
-    const n = document.createElement('div'); n.textContent = source.note || '';
-    b.append(t, n);
+    t.innerHTML = tr('<b>当前不是真实 4.0 环绕声</b>（电脑只输出' + layout + '）',
+                     '<b>This is not real 4.0 surround</b> (the PC only outputs ' + layout + ')');
   }
+  b.textContent = '';
+  b.append(t, n);
 }
 
 function render(){
-  let cls = 'idle', label = '未连接', hint = IDLE_HINT;
+  let cls = 'idle', label = tr('未连接', 'Not connected'), hint = idleHint(), code = 'idle';
   const now = performance.now();
-  const role = session ? session.role : selectedRole();
+  const role = currentRole();
   if(running){
-    if(phase === 'connecting'){ cls = 'warn'; label = '连接中…'; hint = '正在连接电脑…'; }
+    if(phase === 'connecting'){ cls = 'warn'; code = 'connecting'; label = tr('连接中…', 'Connecting…'); hint = tr('正在连接电脑…', 'Connecting to the PC…'); }
     else if(phase === 'reconnecting'){
-      cls = 'warn'; label = '重连中…';
-      hint = `网络中断，正在第 ${retries} 次重试，恢复后会自动继续${role === 'CONTROL' ? '' : '播放'}。`;
+      cls = 'warn'; code = 'reconnecting'; label = tr('重连中…', 'Reconnecting…');
+      hint = tr(`网络中断，正在第 ${retries} 次重试，恢复后会自动继续${role === 'CONTROL' ? '' : '播放'}。`,
+                `The network dropped - retry ${retries}. ${role === 'CONTROL' ? 'It' : 'Playback'} continues automatically once it is back.`);
     }
-    else if(role === 'CONTROL'){ cls = 'ok'; label = '面板已连接'; hint = '控制面板已连接，调节会立即作用到所有设备。'; }
+    else if(role === 'CONTROL'){ cls = 'ok'; code = 'panel'; label = tr('面板已连接', 'Panel connected'); hint = tr('控制面板已连接，调节会立即作用到所有设备。', 'The control panel is connected; changes apply to every device at once.'); }
     else if(ctx && ctx.state !== 'running'){
-      cls = 'warn'; label = '音频已暂停';
-      hint = '系统暂停了音频。点一下屏幕任意位置即可恢复。';
+      cls = 'warn'; code = 'paused'; label = tr('音频已暂停', 'Audio paused');
+      hint = tr('系统暂停了音频。点一下屏幕任意位置即可恢复。', 'The system paused the audio. Tap anywhere on the screen to resume.');
     }
-    else if(offsetMs === null){ cls = 'warn'; label = '校准时钟…'; hint = '正在与电脑对时，通常不到一秒。'; }
+    else if(offsetMs === null){ cls = 'warn'; code = 'clock'; label = tr('校准时钟…', 'Syncing clock…'); hint = tr('正在与电脑对时，通常不到一秒。', 'Syncing the clock with the PC, usually under a second.'); }
     else if(isRear(role) && source && !source.real_surround){
-      cls = 'warn'; label = '无后置信号';
-      hint = source.note || '电脑当前只输出普通立体声，后置声道没有信号。';
+      cls = 'warn'; code = 'norear'; label = tr('无后置信号', 'No rear signal');
+      hint = srv(source, 'note') || tr('电脑当前只输出普通立体声，后置声道没有信号。', 'The PC only outputs plain stereo, so the rear channels have no signal.');
     }
     else if(role === 'FC' && source && source.layout !== '5.1' && source.layout !== '7.1'){
-      cls = 'warn'; label = '无中置信号';
-      hint = '当前电脑输出里没有中置声道（只有 5.1 / 7.1 才有）。这里不会用左右声道去合成中置。';
+      cls = 'warn'; code = 'nocenter'; label = tr('无中置信号', 'No centre signal');
+      hint = tr('当前电脑输出里没有中置声道（只有 5.1 / 7.1 才有）。这里不会用左右声道去合成中置。',
+                'The PC output has no centre channel (only 5.1 / 7.1 do). A centre is never synthesised from left and right.');
+    }
+    else if(role === 'LFE' && source && source.layout !== 'pending' && !hasLfe(source) && !bassRedirect){
+      cls = 'warn'; code = 'nolfe'; label = tr('无低音信号', 'No bass signal');
+      hint = tr('电脑输出里没有 LFE 声道（只有 5.1 / 7.1 才有），低音管理也已关闭，所以低音炮没有声音。可在控制面板的低音炮卡片里开启低音管理。',
+                'The PC output has no LFE channel (only 5.1 / 7.1 do) and bass management is off, so the subwoofer is silent. Turn bass management on in the control panel\'s subwoofer card.');
     }
     else if(now - lastPacketAt > 1500){
-      cls = 'warn'; label = '等待音频…';
-      hint = '没有收到音频数据。请确认电脑正在播放声音；也可以先用“测试声音”模式验证。';
+      cls = 'warn'; code = 'waiting'; label = tr('等待音频…', 'Waiting for audio…');
+      hint = tr('没有收到音频数据。请确认电脑正在播放声音；也可以先用“测试声音”模式验证。',
+                'No audio is arriving. Make sure the PC is playing sound, or try the test-tone mode first.');
     }
-    else if(!playing){ cls = 'warn'; label = '缓冲中…'; hint = '正在填充缓冲，马上开始。'; }
+    else if(!playing){ cls = 'warn'; code = 'buffering'; label = tr('缓冲中…', 'Buffering…'); hint = tr('正在填充缓冲，马上开始。', 'Filling the buffer, starting in a moment.'); }
     else {
-      cls = 'ok'; label = '播放中';
+      cls = 'ok'; code = 'playing'; label = tr('播放中', 'Playing');
       hint = (now - lastGlitchAt < 8000)
-        ? '最近有卡顿。网络不稳时，请调大播放缓冲，或在控制面板里开启自动缓冲。'
-        : '运行正常。';
+        ? tr('最近有卡顿。网络不稳时，请调大播放缓冲，或在控制面板里开启自动缓冲。',
+             'There were dropouts recently. On an unstable network, raise the playback buffer or turn on the automatic buffer in the control panel.')
+        : tr('运行正常。', 'Running normally.');
     }
-  }else if(endMsg){ cls = endMsg.cls; label = endMsg.label; hint = endMsg.hint; }
-  lastLabel = label;
+  }else if(endMsg){ cls = endMsg.cls; label = endMsg.label; hint = endMsg.hint; code = endMsg.cls === 'bad' ? 'error' : 'idle'; }
+  lastLabel = label; lastCode = code;
 
   const pill = $('pill');
   const pc = 'pill ' + cls;
@@ -1152,7 +1297,7 @@ function render(){
   const isCtl = role === 'CONTROL';
   $('meterWrap').hidden = isCtl;
   $('statsBox').hidden = isCtl;
-  setText($('stCh'), running && session ? ROLE_SHORT[session.role] : '—');
+  setText($('stCh'), running && session ? roleShort(session.role) : '—');
   setText($('stRtt'), running && offsetMs !== null ? Math.round(bestRtt) + ' ms' : '—');
   const ahead = bufferAhead();
   setText($('stBuf'), ahead === null ? '—' : ahead + ' ms');
@@ -1167,21 +1312,31 @@ function renderTips(role){
   const tips = [];
   // The page reconnects by itself after the PC service restarts, but keeps running its old code until reloaded.
   if(running && serverVersion && serverVersion !== APP_VERSION)
-    tips.push(`电脑上的 StereoBridge 已更新到 ${serverVersion}，这个页面还是旧版（${APP_VERSION}）。请刷新本页面以使用新版。`);
+    tips.push(tr(`电脑上的 StereoBridge 已更新到 ${serverVersion}，这个页面还是旧版（${APP_VERSION}）。请刷新本页面以使用新版。`,
+                 `StereoBridge on the PC is now ${serverVersion} but this page is still ${APP_VERSION}. Reload this page to use the new version.`));
   if(running && role !== 'CONTROL'){
     if(duplicates.length)
-      tips.push(`另一台设备已经在播放 ${duplicates.join(' / ')}，两台会发出同样的声音。请确认每台设备选的是不同角色。`);
+      tips.push(tr(`另一台设备已经在播放 ${duplicates.join(' / ')}，两台会发出同样的声音。请确认每台设备选的是不同角色。`,
+                   `Another device is already playing ${duplicates.join(' / ')}, so both make the same sound. Give every device a different role.`));
     // only the part beyond this page's own buffer says something about the device (e.g. Bluetooth)
     const own = node && ctx ? node.bufferSize / ctx.sampleRate * 1000 : 0;
     if(latMs !== null && latMs - own > 120)
-      tips.push(`这台设备的音频输出延迟约 ${Math.round(latMs)} ms（连接蓝牙耳机/音箱时常见），已自动补偿，不影响其他设备同步。`);
+      tips.push(tr(`这台设备的音频输出延迟约 ${Math.round(latMs)} ms（连接蓝牙耳机/音箱时常见），已自动补偿，不影响其他设备同步。`,
+                   `This device's audio output latency is about ${Math.round(latMs)} ms (common with Bluetooth headphones/speakers). It is compensated automatically and does not affect the other devices.`));
+    if(role === 'LFE')
+      tips.push(tr('低音炮只收到 120 Hz 以下的低频（电脑端已低通）。手机自带喇叭几乎放不出来，请接低音音箱、功放或大蓝牙音箱。',
+                   'The subwoofer only receives bass below 120 Hz (low-passed on the PC). A phone\'s own speaker can hardly play it - connect a subwoofer, an amplifier or a big Bluetooth speaker.'));
     if(IS_IOS)
-      tips.push('iPhone / iPad：已切换为媒体播放模式，静音开关打开时也能出声。锁屏或切到其他 App 后 Safari 仍可能暂停，回到本页会自动恢复。');
+      tips.push(tr('iPhone / iPad：已切换为媒体播放模式，静音开关打开时也能出声。锁屏或切到其他 App 后 Safari 仍可能暂停，回到本页会自动恢复。',
+                   'iPhone / iPad: switched to media playback, so it plays even with the silent switch on. Safari may still pause when locked or in another app; it resumes when you come back to this page.'));
     else if(IS_MOBILE)
-      tips.push('通知栏 / 锁屏会显示 StereoBridge 播放控制。若锁屏后被系统省电策略暂停，回到本页会自动恢复；也可在系统设置里允许浏览器后台运行。');
-    if(hpfOn) tips.push('已开启低音保护（高级设置里可关闭）：小喇叭不再被重低音推到破音。');
+      tips.push(tr('通知栏 / 锁屏会显示 StereoBridge 播放控制。若锁屏后被系统省电策略暂停，回到本页会自动恢复；也可在系统设置里允许浏览器后台运行。',
+                   'The notification shade / lock screen shows a StereoBridge player control. If battery saving pauses it when locked, it resumes when you return to this page; you can also allow the browser to run in the background in system settings.'));
+    if(hpfOn && role !== 'LFE')
+      tips.push(tr('已开启低音保护（高级设置里可关闭）：小喇叭不再被重低音推到破音。',
+                   'Bass protection is on (turn it off in Advanced settings): small speakers are no longer driven into distortion by deep bass.'));
   }
-  const key = tips.join('\n');
+  const key = lang + tips.join('\n');
   if(key === tipsShown) return;
   tipsShown = key;
   const ul = $('tips');
@@ -1199,25 +1354,31 @@ function frameLoop(){
   }
   rafId = requestAnimationFrame(frameLoop);
 }
+function connectLabel(role){
+  return role === 'CONTROL' ? tr('连接控制面板', 'Connect control panel') : tr('开始接收并播放', 'Start playing');
+}
+function stopLabel(role){
+  return role === 'CONTROL' ? tr('断开控制面板', 'Disconnect control panel') : tr('停止播放', 'Stop');
+}
 function updateRoleUI(){
   const role = running && session ? session.role : selectedRole();
   $('main').classList.toggle('wide', role === 'CONTROL');
   $('tablet').hidden = role !== 'REAR';
   $('fcNote').hidden = role !== 'FC';
+  $('lfeNote').hidden = role !== 'LFE';
+  $('hpfRow').hidden = role === 'LFE';
   $('ctl').hidden = !(role === 'CONTROL' && running);
   $('adv').hidden = role === 'CONTROL';
-  const names = {FL: '前左 FL', FR: '前右 FR', FC: '前中 FC', SL: '后左 SL', SR: '后右 SR', REAR: '后置立体声 SL+SR', CONTROL: '控制面板'};
-  if(!running) $('connect').textContent = role === 'CONTROL' ? '连接控制面板' : '开始接收并播放';
+  if(!running) $('connect').textContent = connectLabel(role);
   showTrim();
   renderBanner();
-  return names;
 }
 function setControls(on){
   const b = $('connect');
   b.classList.toggle('stop', on);
   $('pin').disabled = on;
   document.querySelectorAll('input[name="role"]').forEach(x => { x.disabled = on; });
-  if(on) b.textContent = (session && session.role === 'CONTROL') ? '断开控制面板' : '停止播放';
+  if(on) b.textContent = stopLabel(session ? session.role : selectedRole());
   else updateRoleUI();
 }
 
@@ -1240,18 +1401,18 @@ function cleanUp(){
 function start(){
   const pin = $('pin').value.trim();
   if(!/^\d{6}$/.test(pin)){
-    showEnd('warn', '需要配对码', '请先输入电脑命令窗口里显示的 6 位配对码。');
+    showEnd('warn', tr('需要配对码', 'Pairing code needed'), tr('请先输入电脑命令窗口里显示的 6 位配对码。', 'Enter the 6-digit pairing code shown in the PC\'s console window first.'));
     $('pin').focus();
     return;
   }
   resetAll();
   const role = selectedRole();
+  session = {pin, role};
   voices = channelsFor(role).map((ch, i) => ({ch, ring: rings[i], head: null, buf: null}));
   if(voices.length){
     try{ openAudio(); }
-    catch(err){ cleanUp(); showEnd('bad', '无法启动音频', err.message); return; }
+    catch(err){ session = null; cleanUp(); showEnd('bad', tr('无法启动音频', 'Cannot start audio'), err.message); return; }
   }
-  session = {pin, role};
   running = true; everConnected = false; phase = 'connecting';
   holdAudioSession(role);               // inside the tap: iOS only allows media playback from a gesture
   setControls(true);
@@ -1264,7 +1425,7 @@ function start(){
 }
 function stop(){
   cleanUp();
-  showEnd('idle', '已停止', '已停止播放。');
+  showEnd('idle', tr('已停止', 'Stopped'), tr('已停止播放。', 'Playback stopped.'));
 }
 
 // ---- device settings ----
@@ -1308,13 +1469,15 @@ $('connect').addEventListener('click', () => { running ? stop() : start(); });
 // ---- tablet: left/right tests and channel swap ----
 function tabletMsg(t){ setText($('tabletMsg'), t); }
 function showSwap(){
-  setText($('swapState'), swapLR ? '（已交换：SL 从右侧、SR 从左侧播放）' : '（正常：SL 从左侧、SR 从右侧播放）');
+  setText($('swapState'), swapLR
+    ? tr('（已交换：SL 从右侧、SR 从左侧播放）', '(swapped: SL plays on the right, SR on the left)')
+    : tr('（正常：SL 从左侧、SR 从右侧播放）', '(normal: SL plays on the left, SR on the right)'));
 }
 function speakerTest(side){                // side 0 = physical left output, 1 = physical right output
   const AC = window.AudioContext || window.webkitAudioContext;
-  if(!AC){ tabletMsg('此浏览器不支持 Web Audio。'); return; }
+  if(!AC){ tabletMsg(tr('此浏览器不支持 Web Audio。', 'This browser does not support Web Audio.')); return; }
   let ac = ctx, temp = false;
-  if(!ac){ try{ ac = new AC(); temp = true; }catch(err){ tabletMsg('无法启动音频：' + err.message); return; } }
+  if(!ac){ try{ ac = new AC(); temp = true; }catch(err){ tabletMsg(tr('无法启动音频：', 'Cannot start audio: ') + err.message); return; } }
   ac.resume().catch(() => {});
   const osc = ac.createOscillator(), g = ac.createGain(), m = ac.createChannelMerger(2);
   const t0 = ac.currentTime;
@@ -1326,14 +1489,18 @@ function speakerTest(side){                // side 0 = physical left output, 1 =
   osc.connect(g); g.connect(m, 0, side); m.connect(ac.destination);
   osc.onended = () => { try{ m.disconnect(); }catch{} if(temp) ac.close().catch(() => {}); };
   osc.start(t0); osc.stop(t0 + 0.85);
-  tabletMsg(side === 0 ? '刚才应该从平板【左侧】喇叭发声（较低的音）。如果在右侧，请勾选“交换左右声道”。'
-                       : '刚才应该从平板【右侧】喇叭发声（较高的音）。如果在左侧，请勾选“交换左右声道”。');
+  tabletMsg(side === 0
+    ? tr('刚才应该从平板【左侧】喇叭发声（较低的音）。如果在右侧，请勾选“交换左右声道”。',
+         'That should have come from the tablet\'s LEFT speaker (the lower note). If it was on the right, turn on "Swap left and right".')
+    : tr('刚才应该从平板【右侧】喇叭发声（较高的音）。如果在左侧，请勾选“交换左右声道”。',
+         'That should have come from the tablet\'s RIGHT speaker (the higher note). If it was on the left, turn on "Swap left and right".'));
 }
 function systemTest(ch){
-  if(!running || !hello){ tabletMsg('请先输入配对码并点击“开始接收并播放”，再做系统声道测试。'); return; }
-  if(!send({type: 'test', role: ch})){ tabletMsg('连接已断开，无法发送测试。'); return; }
+  if(!running || !hello){ tabletMsg(tr('请先输入配对码并点击“开始接收并播放”，再做系统声道测试。', 'Enter the pairing code and tap "Start playing" before the system channel test.')); return; }
+  if(!send({type: 'test', role: ch})){ tabletMsg(tr('连接已断开，无法发送测试。', 'The connection is down; the test could not be sent.')); return; }
   const left = (ch === 'SL') !== swapLR;
-  tabletMsg(`已发送 ${ROLE_NAMES[ch]} ${ch} 测试音：应当只从平板【${left ? '左' : '右'}侧】发声，另一侧安静。`);
+  tabletMsg(tr(`已发送 ${roleName(ch)} ${ch} 测试音：应当只从平板【${left ? '左' : '右'}侧】发声，另一侧安静。`,
+               `${roleName(ch)} ${ch} test tone sent: it should only come from the tablet's ${left ? 'LEFT' : 'RIGHT'} side, the other side stays quiet.`));
 }
 $('spkL').addEventListener('click', () => speakerTest(0));
 $('spkR').addEventListener('click', () => speakerTest(1));
@@ -1347,13 +1514,15 @@ function orientationKey(){
 }
 $('swapLR').addEventListener('change', () => {
   swapLR = $('swapLR').checked; store.set('swap', swapLR ? 1 : 0); store.set('swap.' + orientationKey(), swapLR ? 1 : 0); showSwap();
-  tabletMsg(swapLR ? '已交换左右：现在 SL 从右侧、SR 从左侧播放。' : '已恢复：SL 从左侧、SR 从右侧播放。');
+  tabletMsg(swapLR ? tr('已交换左右：现在 SL 从右侧、SR 从左侧播放。', 'Left and right swapped: SL now plays on the right, SR on the left.')
+                   : tr('已恢复：SL 从左侧、SR 从右侧播放。', 'Restored: SL plays on the left, SR on the right.'));
 });
 function onOrientation(){
   const saved = store.get('swap.' + orientationKey(), null);
   if(saved === null || (saved === '1') === swapLR) return;
   swapLR = saved === '1'; $('swapLR').checked = swapLR; showSwap();
-  tabletMsg('屏幕方向变了：已自动换回这个方向上次使用的左右设置' + (swapLR ? '（已交换）。' : '（正常）。'));
+  tabletMsg(tr('屏幕方向变了：已自动换回这个方向上次使用的左右设置' + (swapLR ? '（已交换）。' : '（正常）。'),
+               'The screen orientation changed: the left/right setting last used in this orientation is back' + (swapLR ? ' (swapped).' : ' (normal).')));
 }
 try{ if(screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onOrientation);
      else window.addEventListener('orientationchange', onOrientation); }catch{}
@@ -1361,7 +1530,7 @@ $('hpf').addEventListener('change', () => {
   hpfOn = $('hpf').checked; store.set('hpf', hpfOn ? 1 : 0); connectOutput(); render();
 });
 
-// ---- 4.0 control panel ----
+// ---- control panel ----
 const cards = {};
 (function buildCards(){
   const grid = $('ctlGrid');
@@ -1371,25 +1540,24 @@ const cards = {};
     el.dataset.ch = ch;
     el.innerHTML =
       '<div class="ch-head"><svg class="ch-plan" aria-hidden="true"><use href="#plan"/></svg><b></b><span></span><i class="dot"></i></div>' +
-      '<div class="ch-dev">未连接</div>' +
+      '<div class="ch-dev"></div>' +
       '<div class="vu" aria-hidden="true"><i></i></div>' +
-      '<div class="row"><label>音量</label><output>100%</output></div>' +
+      '<div class="row"><label></label><output>100%</output></div>' +
       '<input type="range" min="0" max="150" step="1" value="100" data-k="vol">' +
-      '<div class="row"><label>补偿</label><output>0 ms</output></div>' +
+      '<div class="row"><label></label><output>0 ms</output></div>' +
       '<input type="range" min="-300" max="300" step="1" value="0" data-k="trim">' +
-      '<div class="ch-btns"><button type="button" class="chip" data-act="mute">静音</button>' +
-      '<button type="button" class="chip" data-act="test">测试</button></div>' +
-      '<div class="ch-stat">往返 — · 余量 — · 卡顿 —</div>';
+      (ch === 'LFE' ? '<label class="inline"><input type="checkbox" class="toggle" data-k="bass" checked> <span class="bass-label"></span></label><p class="hint bass-hint"></p>' : '') +
+      '<div class="ch-btns"><button type="button" class="chip" data-act="mute"></button>' +
+      '<button type="button" class="chip" data-act="test"></button></div>' +
+      '<div class="ch-stat"></div>';
     el.querySelector('b').textContent = ch;
-    el.querySelector('.ch-head span').textContent = ROLE_NAMES[ch];
-    const outs = el.querySelectorAll('output'), labels = el.querySelectorAll('label'), ranges = el.querySelectorAll('input[type=range]');
-    ranges[0].setAttribute('aria-label', ROLE_NAMES[ch] + '音量');
-    ranges[1].setAttribute('aria-label', ROLE_NAMES[ch] + '延迟补偿');
-    labels[0].textContent = '音量'; labels[1].textContent = '补偿';
+    const outs = el.querySelectorAll('output'), ranges = el.querySelectorAll('input[type=range]');
     cards[ch] = {root: el, dot: el.querySelector('.dot'), dev: el.querySelector('.ch-dev'),
                  vu: el.querySelector('.vu i'), vol: ranges[0], volOut: outs[0], trim: ranges[1], trimOut: outs[1],
+                 labels: el.querySelectorAll('.row label'), name: el.querySelector('.ch-head span'),
                  mute: el.querySelector('[data-act=mute]'), test: el.querySelector('[data-act=test]'),
-                 stat: el.querySelector('.ch-stat')};
+                 stat: el.querySelector('.ch-stat'), bass: el.querySelector('[data-k=bass]'),
+                 bassLabel: el.querySelector('.bass-label'), bassHint: el.querySelector('.bass-hint')};
     ranges[0].addEventListener('input', () => {
       const g = Number(ranges[0].value) / 100;
       setText(cards[ch].volOut, ranges[0].value + '%');
@@ -1404,9 +1572,28 @@ const cards = {};
       send({type: 'set', mute: {[ch]: now}});
     });
     cards[ch].test.addEventListener('click', () => send({type: 'test', role: ch}));
+    if(cards[ch].bass) cards[ch].bass.addEventListener('change', () => send({type: 'set', bass: cards[ch].bass.checked}));
     grid.appendChild(el);
   }
+  labelCards();
 })();
+function emptyStat(){ return tr('往返 — · 余量 — · 卡顿 —', 'RTT — · buffer — · dropouts —'); }
+function labelCards(){
+  for(const ch of ROLES){
+    const c = cards[ch];
+    setText(c.name, roleName(ch));
+    setText(c.labels[0], tr('音量', 'Volume')); setText(c.labels[1], tr('补偿', 'Offset'));
+    c.vol.setAttribute('aria-label', tr(roleName(ch) + '音量', roleName(ch) + ' volume'));
+    c.trim.setAttribute('aria-label', tr(roleName(ch) + '延迟补偿', roleName(ch) + ' delay offset'));
+    setText(c.test, tr('测试', 'Test'));
+    if(c.bassLabel){
+      setText(c.bassLabel, tr('低音管理', 'Bass management'));
+      setText(c.bassHint, tr('开启时，各声道 120 Hz 以下的低音也送到低音炮（AV 功放的标准做法），普通立体声也有低音；关闭时只播放 5.1 / 7.1 里的 LFE 声道。',
+                             'When on, the bass below 120 Hz of every channel also goes to the subwoofer (what an AV receiver does), so plain stereo has bass too; when off, it only plays the LFE channel of 5.1 / 7.1.'));
+    }
+    if(!ctl){ setText(c.dev, tr('未连接', 'Not connected')); setText(c.mute, tr('静音', 'Mute')); setText(c.stat, emptyStat()); }
+  }
+}
 $('ctlMasterVol').addEventListener('input', () => {
   setText($('ctlMasterOut'), $('ctlMasterVol').value + '%');
   sendSet({master: Number($('ctlMasterVol').value) / 100});
@@ -1417,7 +1604,7 @@ $('ctlMasterMute').addEventListener('click', () => {
 });
 $('ctlAuto').addEventListener('change', () => send({type: 'set', auto: $('ctlAuto').checked}));
 $('ctlTestAll').addEventListener('click', () => send({type: 'test', role: 'ALL'}));
-$('ctlCal').addEventListener('click', () => { setText($('calMsg'), '正在请求校准…'); send({type: 'calibrate'}); });
+$('ctlCal').addEventListener('click', () => { setText($('calMsg'), tr('正在请求校准…', 'Requesting calibration…')); send({type: 'calibrate'}); });
 $('ctlReset').addEventListener('click', () => send({type: 'reset'}));
 
 function renderCtl(){
@@ -1426,29 +1613,38 @@ function renderCtl(){
   if(ctl.source){ source = ctl.source; renderBanner(); }
   if(typeof s.delay_ms === 'number'){ delayMs = s.delay_ms; showDelay(); }
   if(typeof s.auto_buffer === 'boolean'){ autoBuf = s.auto_buffer; if(document.activeElement !== $('ctlAuto')) $('ctlAuto').checked = autoBuf; }
+  if(typeof s.bass_redirect === 'boolean') bassRedirect = s.bass_redirect;
   const master = Math.round((typeof s.master === 'number' ? s.master : 1) * 100);
   if(document.activeElement !== $('ctlMasterVol')) $('ctlMasterVol').value = master;
   setText($('ctlMasterOut'), master + '%');
   const allMuted = !!s.master_mute;
   $('ctlMasterMute').classList.toggle('on', allMuted);
-  setText($('ctlMasterMute'), allMuted ? '已全部静音（点击恢复）' : '全部静音');
+  setText($('ctlMasterMute'), allMuted ? tr('已全部静音（点击恢复）', 'All muted (click to restore)') : tr('全部静音', 'Mute all'));
   const rearBlind = ctl.source && !ctl.source.real_surround;
+  const multi = ctl.source && (ctl.source.layout === '5.1' || ctl.source.layout === '7.1');
   for(const ch of ROLES){
     const c = cards[ch];
     const devs = (ctl.devices || []).filter(d => d.role === ch || (d.role === 'REAR' && (ch === 'SL' || ch === 'SR')));
-    let dot = ch === 'FC' ? '' : 'bad', text = ch === 'FC' ? '未连接（可选，没有它时中置混进前左/前右）' : '未连接';
+    const optional = OPTIONAL.includes(ch);
+    let dot = optional ? '' : 'bad', text = tr('未连接', 'Not connected');
+    if(ch === 'FC') text = tr('未连接（可选，没有它时中置混进前左/前右）', 'Not connected (optional; without it the centre is mixed into FL/FR)');
+    if(ch === 'LFE') text = tr('未连接（可选，接低音音箱的设备）', 'Not connected (optional; a device with a subwoofer)');
     if(devs.length){
-      const playing = devs.some(d => d.state === '播放中');
-      dot = playing ? 'ok' : 'warn';
-      text = devs.map(d => (d.label || '设备') + (d.role === 'REAR' ? '（后置立体声）' : '') + ' · ' + d.ip).join('；');
+      const isPlaying = devs.some(d => d.code === 'playing' || d.state === '播放中');
+      dot = isPlaying ? 'ok' : 'warn';
+      text = devs.map(d => (d.label || tr('设备', 'Device')) + (d.role === 'REAR' ? tr('（后置立体声）', ' (rear stereo)') : '') + ' · ' + d.ip).join(tr('；', '; '));
     }
     if(rearBlind && (ch === 'SL' || ch === 'SR')){
       if(dot === 'ok') dot = 'warn';
-      text += (devs.length ? ' · ' : '') + '无信号：电脑只输出立体声';
+      text += ' · ' + tr('无信号：电脑只输出立体声', 'no signal: the PC only outputs stereo');
     }
-    if(ch === 'FC' && devs.length && ctl.source && ctl.source.layout !== '5.1' && ctl.source.layout !== '7.1'){
+    if(ch === 'FC' && devs.length && ctl.source && !multi){
       if(dot === 'ok') dot = 'warn';
-      text += ' · 无信号：输入里没有中置声道（需要 5.1/7.1）';
+      text += tr(' · 无信号：输入里没有中置声道（需要 5.1/7.1）', ' · no signal: the input has no centre channel (needs 5.1/7.1)');
+    }
+    if(ch === 'LFE' && devs.length && ctl.source && !hasLfe(ctl.source) && !bassRedirect){
+      if(dot === 'ok') dot = 'warn';
+      text += tr(' · 无信号：输入里没有 LFE（需要 5.1/7.1，或开启低音管理）', ' · no signal: the input has no LFE (needs 5.1/7.1, or turn bass management on)');
     }
     c.dot.className = 'dot ' + dot;
     setText(c.dev, text);
@@ -1458,21 +1654,27 @@ function renderCtl(){
     const gain = Math.round((s.gain[ch] === undefined ? 1 : s.gain[ch]) * 100);
     if(document.activeElement !== c.vol) c.vol.value = gain;
     setText(c.volOut, gain + '%');
-    const tr = s.trim[ch] || 0;
-    if(document.activeElement !== c.trim) c.trim.value = tr;
-    setText(c.trimOut, fmtTrim(tr));
+    const tr0 = s.trim[ch] || 0;
+    if(document.activeElement !== c.trim) c.trim.value = tr0;
+    setText(c.trimOut, fmtTrim(tr0));
     const muted = !!(s.mute && s.mute[ch]);
     c.mute.classList.toggle('on', muted);
-    setText(c.mute, muted ? '已静音' : '静音');
+    setText(c.mute, muted ? tr('已静音', 'Muted') : tr('静音', 'Mute'));
+    if(c.bass && document.activeElement !== c.bass) c.bass.checked = bassRedirect;
     const d = devs[0];
-    const lim = ctl.limit && ctl.limit[ch] >= 1 ? ` · 限幅 −${Math.round(ctl.limit[ch])} dB` : '';
-    setText(c.stat, d ? `往返 ${d.rtt == null ? '—' : Math.round(d.rtt) + ' ms'} · 余量 ${d.ahead == null ? '—' : Math.round(d.ahead) + ' ms'} · 输出 ${d.latency == null ? '—' : Math.round(d.latency) + ' ms'} · 卡顿 ${d.glitches}${lim}` : '往返 — · 余量 — · 卡顿 —');
+    const ms = (v) => v == null ? '—' : Math.round(v) + ' ms';
+    const lim = ctl.limit && ctl.limit[ch] >= 1 ? tr(` · 限幅 −${Math.round(ctl.limit[ch])} dB`, ` · limiter −${Math.round(ctl.limit[ch])} dB`) : '';
+    setText(c.stat, d
+      ? tr(`往返 ${ms(d.rtt)} · 余量 ${ms(d.ahead)} · 输出 ${ms(d.latency)} · 卡顿 ${d.glitches}${lim}`,
+           `RTT ${ms(d.rtt)} · buffer ${ms(d.ahead)} · output ${ms(d.latency)} · dropouts ${d.glitches}${lim}`)
+      : emptyStat());
   }
-  setText($('autoNote'), (ctl.auto && ctl.auto.note) || '');
+  setText($('autoNote'), ctl.auto ? srv(ctl.auto, 'note') : '');
   const cal = ctl.calibration || {};
-  let msg = cal.message || '';
+  let msg = srv(cal, 'message');
   if(cal.status === 'done' && cal.detail && cal.detail.offsets_ms){
-    msg += ' 实测相对偏差：' + Object.entries(cal.detail.offsets_ms).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v} ms`).join('，') + '。';
+    msg += tr(' 实测相对偏差：', ' Measured relative offsets: ') +
+      Object.entries(cal.detail.offsets_ms).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v} ms`).join(tr('，', ', ')) + tr('。', '.');
   }
   setText($('calMsg'), msg);
   $('ctlCal').disabled = cal.status === 'running';
@@ -1481,6 +1683,7 @@ function renderCtl(){
 // "Scan to join" card on the control panel: QR codes come from the server (it knows the PC's LAN
 // addresses and the PIN; only an authenticated panel receives them).  Drawn as SVG - no network needed.
 function renderJoin(list){
+  joinList = list;
   const card = $('joinCard'), items = list.filter(j => j && typeof j.url === 'string');
   card.hidden = !items.length;
   if(!items.length) return;
@@ -1494,10 +1697,34 @@ function renderJoin(list){
   ul.textContent = '';
   items.forEach((j, i) => {
     const li = document.createElement('li');
-    li.textContent = (i === 0 ? '二维码地址：' : '其他网卡：') + j.url.split('#')[0];
+    li.textContent = (i === 0 ? tr('二维码地址：', 'QR code address: ') : tr('其他网卡：', 'Other adapters: ')) + j.url.split('#')[0];
     ul.appendChild(li);
   });
 }
+
+// ---- language switch ----
+function applyLang(){
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  document.title = tr('StereoBridge · 多设备环绕声', 'StereoBridge · Multi-device surround');
+  applyStatic();
+  const btn = $('langBtn');
+  btn.textContent = lang === 'en' ? '中文' : 'EN';
+  btn.setAttribute('lang', lang === 'en' ? 'zh-CN' : 'en');
+  btn.setAttribute('aria-label', lang === 'en' ? '切换到中文' : 'Switch to English');
+  $('wakeNote').textContent = 'wakeLock' in navigator
+    ? tr(' 播放期间会自动保持屏幕常亮。', ' The screen stays on automatically while playing.')
+    : tr(' 当前浏览器在 http 下无法自动保持常亮，请把系统自动锁屏时间调长。', ' This browser cannot keep the screen on over http - set a long auto-lock time.');
+  if(endMsg && endMsg.cls === 'idle' && !running) endMsg = null;   // "stopped" is re-said in the new language on the next stop
+  labelCards();
+  showSwap();
+  if(running) setControls(true); else updateRoleUI();
+  if(running && session) mediaMetadata(session.role);
+  tipsShown = '';
+  render();
+  renderCtl();
+  if(joinList.length) renderJoin(joinList);
+}
+$('langBtn').addEventListener('click', () => { lang = lang === 'en' ? 'zh' : 'en'; store.set('lang', lang); applyLang(); });
 
 // iOS/Android may suspend audio when the page is hidden; try to recover when it returns.
 document.addEventListener('visibilitychange', () => {
@@ -1524,13 +1751,8 @@ window.addEventListener('focus', () => { if(running) resumeAudio(); });
   const savedPin = store.get('pin', '');
   $('pin').value = hashPin || (/^\d{6}$/.test(savedPin) ? savedPin : '');
   if(hashPin){ try{ history.replaceState(null, '', location.pathname + location.search); }catch{} }
-  showSwap();
   showDelay();
-  $('wakeNote').textContent = 'wakeLock' in navigator
-    ? ' 播放期间会自动保持屏幕常亮。'
-    : ' 当前浏览器在 http 下无法自动保持常亮，请把系统自动锁屏时间调长。';
-  updateRoleUI();
-  render();
+  applyLang();
 })();
 </script>
 </body>

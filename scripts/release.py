@@ -91,6 +91,8 @@ def package(exe: Path, out_dir: Path) -> Path:
             z.writestr(f"{top}/{cmd.name}", crlf(cmd.read_bytes()))          # cmd.exe wants CRLF
         notes = (PACKAGING / "使用说明.txt").read_text("utf-8").replace("{VERSION}", ver)
         z.writestr(f"{top}/使用说明.txt", b"\xef\xbb\xbf" + crlf(notes.encode("utf-8")))   # BOM: Notepad
+        notes_en = (PACKAGING / "README-EN.txt").read_text("utf-8").replace("{VERSION}", ver)
+        z.writestr(f"{top}/README-EN.txt", b"\xef\xbb\xbf" + crlf(notes_en.encode("utf-8")))
         z.writestr(f"{top}/LICENSE.txt", crlf((ROOT / "LICENSE").read_bytes()))
         for dist in BUNDLED:
             for name, data in licence_files(dist):

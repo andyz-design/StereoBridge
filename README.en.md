@@ -1,0 +1,139 @@
+<div align="center">
+
+# StereoBridge
+
+**Turn the phones and tablets you already own into a real multi-channel surround system for your Windows PC.**
+
+*Over Wi-Fi, in the browser, no app to install.*
+
+[中文](README.md) · **English**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-2b2f36)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-2b2f36)
+![Clients](https://img.shields.io/badge/clients-iPhone%20%C2%B7%20Android%20%C2%B7%20iPad%20%C2%B7%20tablets-2b2f36)
+
+[Download](../../releases/latest) · [Quick start](#quick-start) · [Design docs](docs/redesign)
+
+<img src="docs/images/ex.gif" alt="StereoBridge control panel: live levels, volume, offsets and status for every channel" width="100%">
+
+</div>
+
+## What it does
+
+StereoBridge captures the **real multi-channel audio** Windows is playing (4.0 / 5.1 / 7.1), splits it by channel and streams each channel over your LAN to a browser on a different device:
+
+```
+        iPhone  ──  FL front left           FR front right  ──  Android phone
+                         ╲                 ╱
+                         PC / centre FC (optional)
+                                  you
+                         ╱                 ╲
+              tablet in landscape: SL rear left + SR rear right (one device, two channels)
+
+             subwoofer LFE (optional): a device connected to a subwoofer / big Bluetooth speaker
+```
+
+- The rear channels only come from multi-channel audio Windows really outputs. **Surround is never faked** with L−R tricks or reverb; when the PC only plays stereo, the page tells you.
+- The browser is the client: open one address on a phone or tablet, nothing to install.
+- Two phones make a stereo pair; add a centre FC and a subwoofer LFE for full 5.1.
+- English and Chinese UI: picked from the browser language, switchable at the top right; the PC console follows the Windows display language.
+
+## Features
+
+| | |
+|---|---|
+| **Scan to join** | The console and the control panel show a QR code; the phone camera opens the page with the pairing code filled in |
+| **Multi-device sync** | One shared timeline and buffer; each device's own output latency (Bluetooth included) is measured and compensated; one-click auto calibration with the PC microphone |
+| **Subwoofer** | Plays the LFE channel of 5.1 / 7.1; *bass management* also sends every channel's bass below 120 Hz to it (what an AV receiver does), so stereo music has bass too; 120 Hz Linkwitz-Riley low-pass on the PC |
+| **Control panel** | All six channels on one screen: live levels, device, status light, round trip / buffer / output delay; per-channel volume, mute, delay offset; master volume; test every channel |
+| **Adaptive buffer** | Raised automatically on dropouts, then glides back to your value once the network is stable - inaudibly |
+| **No distortion** | Peak limiter + soft clipping instead of hard clipping, smoothed volume changes and stream seams; optional bass protection for small phone speakers |
+| **Made for phones** | Plays with the iPhone silent switch on; lock-screen / notification controls; resumes after calls or other apps; duplicate-role warning; tablets remember left/right per orientation |
+| **Honest signal status** | Always labelled "PCM channel-based (not Dolby Atmos)"; missing rear / centre / LFE signal is shown as such |
+| **Bilingual** | English / Chinese page, server messages, calibration results and console output |
+| **LAN only** | 6-digit pairing code with lockout; audio never leaves your local network |
+
+## Quick start
+
+### Option 1: release build (recommended)
+
+1. Download `StereoBridge-v*-windows-x64.zip` from [Releases](../../releases/latest) and unzip it anywhere.
+2. Double-click **`Start.cmd`** (English console) or `启动.cmd` (Chinese console). On the first run Windows Firewall asks: allow **Private networks** only.
+3. Scan the QR code in the window with a phone camera, choose the device's role (FL / FR / SL+SR / FC / LFE …) and tap **Start playing**.
+4. Open the same address in the PC's browser and choose **Control panel** to set volumes and offsets and run auto calibration.
+
+> The release is an unsigned single-file program; Windows SmartScreen may say "Windows protected your PC" - choose *More info → Run anyway*, or run from source.
+
+### Option 2: from source
+
+Requires Windows 10 / 11 and Python 3.11–3.13.
+
+```powershell
+git clone https://github.com/pascal112711-max/StereoBridge.git
+cd StereoBridge
+.\run-stereo.ps1 --demo4 --host 0.0.0.0     # four test tones first, to check the devices connect
+.\run-stereo.ps1 --host 0.0.0.0             # the real system sound
+```
+
+The first run creates `.venv` and installs the dependencies. Common options:
+
+| Option | Effect |
+|---|---|
+| `--demo` / `--demo4` | Stereo / four-channel test tones (no multi-channel sound card needed) |
+| `--probe` | List playback devices and channel counts: is real surround available? |
+| `--play-test` | Play a tone on each physical channel of the default output |
+| `--host IP` / `--port N` | Listen address, default `0.0.0.0:8765` |
+| `--new-pin` / `--pin 123456` | New pairing code / fixed pairing code |
+| `--lang en` / `--lang zh` | Console language (default: the Windows display language) |
+| `--lfe-mix` | Fold LFE into FL/FR while no subwoofer device is connected |
+| `--no-persist` | Do not read or write the local settings and pairing code files |
+
+### Getting multi-channel audio out of Windows
+
+Run `--probe` to see how many channels the default playback device has. With only 2, configure it as Quadraphonic / 5.1 / 7.1 in *Sound settings → Configure speakers*, or use a multi-channel virtual sound card, and set the player's output to multi-channel too.
+
+## How it works
+
+```
+Windows default output ──WASAPI loopback──▶ channel routing (4/6/8 → FL FR SL SR FC · LFE 120 Hz low-pass)
+   ──▶ gain ramp · limiter · de-click ──▶ 20 ms PCM packets (frame index + PC clock)
+   ──▶ WebSocket ──▶ each browser: clock sync · shared buffer · output latency compensation ──▶ speaker
+```
+
+- Protocol: 48 kHz / 16-bit PCM, 960 frames per packet; header `uint32 frame index + float64 PC clock ms`.
+- Sync: every device measures its clock offset to the PC repeatedly and steers its playhead to "when this frame must leave the speaker"; small errors are corrected slowly, large ones by a jump.
+- Calibration: a ~40 ms chirp is played on each channel in turn and recorded with the PC microphone; cross-correlation gives each device's real arrival time.
+
+## Project layout
+
+```
+server.py           audio capture, HTTP/WebSocket server, adaptive buffer, calibration, CLI
+surround.py         routing, packets, clock mapping, limiter/de-click, subwoofer low-pass, calibration maths (pure NumPy)
+qr.py               pure-Python QR encoder (scan to join, no extra dependency)
+web/index.html      device page + control panel (single file, inline CSS/JS, English/Chinese)
+tests/              unit tests and Playwright browser end-to-end tests
+docs/redesign/      PRFAQ, PRD, design, backend iteration notes (Chinese)
+build-release.ps1   builds the Windows release package
+```
+
+## Development and tests
+
+```powershell
+.\run-tests.ps1          # unit tests (installs pytest on first use)
+.\run-tests.ps1 -E2E     # plus the browser end-to-end test (needs playwright==1.58.0 and Chromium)
+.\build-release.ps1      # tests, then release\StereoBridge-v<version>-windows-x64.zip
+```
+
+## Known limitations
+
+- Windows only (WASAPI loopback capture); without multi-channel output from the PC the rear channels are silent.
+- The page runs over plain `http://` on the LAN, so it uses `ScriptProcessorNode` and cannot keep the screen on; iOS may pause audio when locked.
+- Sync is close alignment (a few to ~15 ms after calibration) with an overall buffer delay: fine for films and music, not for latency-sensitive games.
+- A phone's own speaker cannot reproduce subwoofer bass: connect the LFE device to a subwoofer, amplifier or large Bluetooth speaker.
+- No Dolby Atmos: Windows loopback only exposes the already-rendered speaker channels, without object metadata.
+- The pairing code is a simple LAN pairing and the stream is not encrypted: do not use it on untrusted networks.
+
+## License
+
+[MIT](LICENSE) © 2026 pascal112711-max. Dependencies (aiohttp, NumPy, SoundCard, …) keep their own licences, which ship with the release package. Masthead images on the page come from [Lorem Picsum](https://picsum.photos) (Unsplash licence).

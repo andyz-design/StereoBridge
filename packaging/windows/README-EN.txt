@@ -1,0 +1,40 @@
+StereoBridge {VERSION} · Windows release
+Turn phones and tablets into multi-channel surround speakers for a Windows PC.
+
+1. Quick start
+1. Unzip anywhere and double-click "Start.cmd" (English console) or "启动.cmd" (Chinese console).
+   On the first run Windows Firewall asks for network access: allow it on Private networks only.
+2. Scan the QR code in the window with a phone camera; the page opens with the pairing code filled in.
+3. Give every device a different role: front left FL / front right FR / rear stereo SL+SR (tablet) /
+   centre FC (optional) / subwoofer LFE (optional, a device connected to a subwoofer), then tap "Start playing".
+   The page follows the browser language; the button at the top right switches between English and Chinese.
+4. Open the address shown in the window in the PC's browser and choose "Control panel" to set volumes,
+   offsets and run "Auto calibrate".
+Keep the console window open; Ctrl+C or closing it stops the service.
+
+2. Other launchers (the Chinese file names, in English)
+- 启动-Windows热点.cmd = Start on the Windows Mobile Hotspot (192.168.137.1) only.
+- 测试环绕声.cmd       = four test tones, no multi-channel sound card needed (StereoBridge.exe --demo4).
+- 检测声卡.cmd         = list playback devices and channel counts (StereoBridge.exe --probe).
+- 测试系统声道.cmd     = play each physical channel of the default output (StereoBridge.exe --play-test).
+- Add --lang en to any of them for an English console; StereoBridge.exe --help lists every option.
+
+3. Getting multi-channel audio out of Windows
+The rear channels only come from multi-channel audio Windows really outputs. If --probe shows 2 channels:
+configure the default playback device as Quadraphonic / 5.1 / 7.1 in Sound settings (or use a multi-channel
+virtual sound card), and set the player / game output to multi-channel too. With plain stereo the page says so;
+surround is never faked. The subwoofer still gets bass from stereo while "Bass management" is on.
+
+4. Files
+- StereoBridge.exe: the program (single file, no Python needed).
+- stereobridge-pin.txt (pairing code) and stereobridge-settings.json (control panel settings) are created
+  here on the first run; delete them to reset, or run StereoBridge.exe --new-pin for a new code.
+- LICENSE.txt: MIT licence of this project; licenses\: licences of the bundled third-party components.
+
+5. Notes
+- The program is not code-signed; Windows SmartScreen may say "Windows protected your PC" - choose
+  "More info -> Run anyway".
+- The pairing code is a simple LAN pairing, the stream is not encrypted: do not use it on untrusted networks.
+- iPhone: Safari may still pause when the screen is locked or another app is opened; it resumes on return.
+
+Project page and source: https://github.com/pascal112711-max/StereoBridge

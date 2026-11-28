@@ -7,7 +7,11 @@ Test:      python server.py --demo         stereo test tones (L=440 Hz, R=660 Hz
            python server.py --play-test    play a per-channel test through the Windows default output
 
 Receiver roles (chosen on each device's web page): FL, FR, SL, SR, REAR (= SL+SR stereo pair on one
-device, e.g. a tablet) and CONTROL (the 4.0 control panel).  Old clients that send "L"/"R" still work.
+device, e.g. a tablet), FC (front centre), LFE (subwoofer) and CONTROL (the control panel).  Old clients
+that send "L"/"R" still work.
+
+Language: every message for people exists in Chinese and English.  The web page picks its own language;
+the console follows --lang, the STEREOBRIDGE_LANG environment variable, or the Windows display language.
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ import asyncio
 import hmac
 import ipaddress
 import json
+import locale
 import math
 import os
 import queue
@@ -37,7 +42,7 @@ import qr
 import surround as sr
 from surround import ALL_INDEX, ALL_ROLES, ROLE_INDEX, ROLES
 
-APP_VERSION = "4.0.0"           # keep in sync with APP_VERSION in web/index.html
+APP_VERSION = "4.1.0"           # keep in sync with APP_VERSION in web/index.html
 RATE = sr.RATE
 CHUNK = 960                     # 20 ms at 48 kHz
 FROZEN = bool(getattr(sys, "frozen", False))              # running as the packaged StereoBridge.exe
@@ -49,10 +54,48 @@ APP_DIR = Path(sys.executable).parent if FROZEN else Path(__file__).parent
 WEB_DIR = RESOURCE_DIR / "web"
 SETTINGS_FILE = APP_DIR / "stereobridge-settings.json"
 PIN_FILE = APP_DIR / "stereobridge-pin.txt"
-# launcher names the console hints refer to: the release zip ships .cmd files, the source tree has scripts
-LAUNCH_MAIN = "启动.cmd" if FROZEN else "启动-Windows.bat"
-LAUNCH_DEMO4 = "测试环绕声.cmd" if FROZEN else "测试环绕声-Windows.ps1"
 SETTINGS_VERSION = 2            # v2: devices compensate their own output latency (see web/index.html)
+
+# ---------------------------------------------------------------------------- console language
+CONSOLE_LANG = "zh"             # "zh" | "en"; main() sets it from --lang / STEREOBRIDGE_LANG / Windows
+
+
+def detect_lang() -> str:
+    """Chinese when the Windows display language (or the locale elsewhere) is Chinese, else English."""
+    env = os.environ.get("STEREOBRIDGE_LANG", "").strip().lower()
+    if env in ("zh", "en"):
+        return env
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+            return "zh" if (lang_id & 0x3FF) == 0x04 else "en"          # LANG_CHINESE = 0x04
+        except Exception:                                               # noqa: BLE001
+            pass
+    try:
+        name = locale.getlocale()[0] or ""
+    except ValueError:
+        name = ""
+    name = name or os.environ.get("LANG", "")
+    return "zh" if name.lower().startswith(("zh", "chinese")) else "en"
+
+
+def T(zh: str, en: str) -> str:
+    """Console text in the console language."""
+    return en if CONSOLE_LANG == "en" else zh
+
+
+def launch_main() -> str:
+    """Launcher the console hints refer to: the release zip ships .cmd files, the source tree has scripts."""
+    if FROZEN:
+        return T("启动.cmd", "Start.cmd")
+    return "启动-Windows.bat"
+
+
+def launch_demo4() -> str:
+    if FROZEN:
+        return T("测试环绕声.cmd", "StereoBridge.exe --demo4")
+    return "测试环绕声-Windows.ps1"
 
 _HIRES_TIMER = False
 
@@ -122,7 +165,7 @@ PIN_WINDOW_S = 60.0
 DELAY_MIN, DELAY_MAX = 220, 1200       # shared playback buffer, ms (same for every device)
 TRIM_LIMIT = 300                       # per-channel compensation, +/- ms
 GAIN_MAX = 1.5
-VALID_ROLES = ("FL", "FR", "FC", "SL", "SR", "REAR", "CONTROL")
+VALID_ROLES = ("FL", "FR", "FC", "LFE", "SL", "SR", "REAR", "CONTROL")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
 
 
@@ -146,8 +189,9 @@ class Settings:
         self.gain = {r: 1.0 for r in ALL_ROLES}
         self.mute = {r: False for r in ALL_ROLES}
         self.trim = {r: 0 for r in ALL_ROLES}
-        self.master = 1.0              # master volume: multiplies all four channels, keeps their balance
+        self.master = 1.0              # master volume: multiplies every channel, keeps their balance
         self.master_mute = False
+        self.bass_redirect = True      # subwoofer also plays the main channels' bass below 120 Hz
         self.loaded_version: int | None = None     # None = no settings file was found
         self.load()
 
@@ -155,7 +199,7 @@ class Settings:
         return {"version": SETTINGS_VERSION, "delay_ms": self.delay_ms, "delay_base_ms": self.delay_base,
                 "auto_buffer": self.auto_buffer,
                 "gain": dict(self.gain), "mute": dict(self.mute), "trim": dict(self.trim),
-                "master": self.master, "master_mute": self.master_mute}
+                "master": self.master, "master_mute": self.master_mute, "bass_redirect": self.bass_redirect}
 
     def load(self) -> None:
         if not self.path or not self.path.exists():
@@ -189,7 +233,7 @@ class Settings:
                 pass
 
     def apply(self, obj: dict) -> set[str]:
-        """Apply an untrusted update. Returns the changed groups: delay, auto, gain, mute, trim."""
+        """Apply an untrusted update. Returns the changed groups: delay, auto, gain, mute, trim, bass."""
         changed: set[str] = set()
         d = _num(obj.get("delay", obj.get("delay_ms")), DELAY_MIN, DELAY_MAX)
         if d is not None:
@@ -220,6 +264,10 @@ class Settings:
         if isinstance(mm, bool) and mm != self.master_mute:
             self.master_mute = mm
             changed.add("mute")
+        bass = obj.get("bass", obj.get("bass_redirect"))
+        if isinstance(bass, bool) and bass != self.bass_redirect:
+            self.bass_redirect = bass
+            changed.add("bass")
         trims = obj.get("trim")
         if isinstance(trims, dict):
             for ch, v in trims.items():
@@ -250,7 +298,8 @@ class Peer:
     rtt: float | None = None
     ahead: float | None = None
     latency: float | None = None       # device's own audio output latency (ms), reported by the page
-    state: str = ""
+    state: str = ""                    # status label in the page's own language (for people)
+    code: str = ""                     # language-independent status: playing, buffering, waiting, ...
     last_stats: float = 0.0
 
     @property
@@ -302,8 +351,8 @@ class StereoBridge:
         self.demo_kind = demo_kind
         self.settings = Settings(settings_path)
         self.renderer = renderer or sr.ChannelBedRenderer()
-        self.source = sr.SourceInfo(0, "pending", False, "正在初始化音频捕获…")
-        self.clients: set[Peer] = set()        # audio receivers (FL/FR/SL/SR/REAR)
+        self.source = sr.SourceInfo(0, "pending", False, "正在初始化音频捕获…", "Starting audio capture…")
+        self.clients: set[Peer] = set()        # audio receivers (FL/FR/SL/SR/REAR/FC/LFE)
         self.controllers: set[Peer] = set()    # control panels
         self.stop_flag = threading.Event()
         self.loop: asyncio.AbstractEventLoop | None = None
@@ -319,9 +368,11 @@ class StereoBridge:
         self.injections: list[Injection] = []
         self.levels = np.zeros(len(ALL_ROLES), dtype=np.float64)
         self.fc_active = False         # a dedicated front-centre device is connected
+        self.lfe_active = False        # a subwoofer device is connected
+        self.sub_filter = sr.LowPass()  # 120 Hz Linkwitz-Riley low-pass for the subwoofer feed
         self.gain_vec = np.ones(len(ALL_ROLES), dtype=np.float32)
         self.refresh_gain_vec()
-        # click / distortion protection on the routed 5-column stream (capture thread only)
+        # click / distortion protection on the routed 6-column stream (capture thread only)
         self.gain_ramp = sr.GainRamp(len(ALL_ROLES))
         self.limiter = sr.Limiter(len(ALL_ROLES))
         self.declicker = sr.Declicker(len(ALL_ROLES))
@@ -332,10 +383,14 @@ class StereoBridge:
         self.auto_raises = 0
         self.auto_lowers = 0
         self.auto_note = ""
-        self.cal: dict = {"status": "idle", "message": "", "detail": None}
+        self.auto_note_en = ""
+        self.cal: dict = {"status": "idle", "message": "", "message_en": "", "detail": None}
         if self.settings.loaded_version == 1 and any(self.settings.trim.values()):
             self.cal["message"] = ("已升级：新版会自动补偿每台设备自身的音频输出延迟（包括蓝牙耳机/音箱）。"
                                    "原有的声道补偿是按旧版测得的，建议重新运行一次「自动校准」。")
+            self.cal["message_en"] = ("Upgraded: devices now compensate their own audio output latency "
+                                      "(including Bluetooth headphones/speakers). The saved channel compensation "
+                                      "was measured by the old version - please run Auto calibrate once more.")
         self.calibrating = False
         self.join = join_qr(join_urls or [])
         self.started_at = time.monotonic()
@@ -366,8 +421,8 @@ class StereoBridge:
         master = 0.0 if s.master_mute else s.master
         self.gain_vec = np.array([0.0 if s.mute[r] else s.gain[r] * master for r in ALL_ROLES], dtype=np.float32)
 
-    def set_source(self, channels: int, note: str | None = None) -> None:
-        self.source = sr.classify(channels, note)
+    def set_source(self, channels: int, note: str | None = None, note_en: str | None = None) -> None:
+        self.source = sr.classify(channels, note, note_en)
         print(f"[AUDIO] Source: {self.source.layout} ({channels} ch), "
               f"real surround: {'yes' if self.source.real_surround else 'NO'}", flush=True)
         if self.loop is not None:
@@ -399,9 +454,14 @@ class StereoBridge:
         if not n:
             return
         split = self.fc_active                  # a dedicated FC device plays the real centre channel
-        bed = self.renderer.render(frames, self.source, split)               # FL FR SL SR
+        sub_on = self.lfe_active                # a subwoofer device plays LFE (+ the mains' bass)
+        bed = self.renderer.render(frames, self.source, split, sub_on)       # FL FR SL SR
         centre = self.renderer.center(frames) if split else np.zeros(n, dtype=np.float32)
-        four = np.concatenate([bed, centre[:, None]], axis=1).astype(np.float32, copy=False)   # + FC
+        if sub_on:
+            sub = self.sub_filter.process(self.renderer.sub(frames, self.settings.bass_redirect))
+        else:
+            sub = np.zeros(n, dtype=np.float32)
+        four = np.column_stack([bed, centre, sub]).astype(np.float32, copy=False)   # + FC + LFE
         self.gain_ramp.process(four, self.gain_vec)          # volume / mute, ramped (no zipper clicks)
         self.limiter.process(four)                           # turn loud peaks down instead of clipping
         self.declicker.process(four, gap)                    # smooth pause/resume/drop boundaries
@@ -418,7 +478,9 @@ class StereoBridge:
     def generator(self) -> None:
         """Real-time simulated STEREO audio: L = 440 Hz, R = 660 Hz (rear channels have no signal)."""
         self.set_source(2, "演示模式：普通立体声测试音（L=440 Hz，R=660 Hz）。后置声道没有信号，"
-                           "要测试四声道请用 --demo4。")
+                           "要测试四声道请用 --demo4。",
+                        "Demo mode: plain stereo test tones (L = 440 Hz, R = 660 Hz). The rear channels have "
+                        "no signal - use --demo4 to test four channels.")
         next_deadline = time.monotonic()
         while not self.stop_flag.is_set():
             n = np.arange(self.frame_cursor, self.frame_cursor + CHUNK, dtype=np.float64)
@@ -432,7 +494,8 @@ class StereoBridge:
 
     def generator4(self) -> None:
         """Real-time simulated 4-channel audio: FL 440, FR 660, SL 880, SR 1320 Hz."""
-        self.set_source(4, "演示模式：四个独立测试音（FL 440 / FR 660 / SL 880 / SR 1320 Hz）。")
+        self.set_source(4, "演示模式：四个独立测试音（FL 440 / FR 660 / SL 880 / SR 1320 Hz）。",
+                        "Demo mode: four independent test tones (FL 440 / FR 660 / SL 880 / SR 1320 Hz).")
         freqs = (440, 660, 880, 1320)
         next_deadline = time.monotonic()
         while not self.stop_flag.is_set():
@@ -477,23 +540,27 @@ class StereoBridge:
                     with mic.recorder(samplerate=RATE, channels=list(range(count)),
                                       blocksize=CHUNK * 4) as recorder:
                         started = True
-                        note = None
+                        note = note_en = None
                         if count != native:
                             note = (f"设备有 {native} 个声道但无法以多声道打开，已退回普通立体声。"
                                     "后置声道没有信号。")
-                        self.set_source(count, note)
+                            note_en = (f"The device has {native} channels but could not be opened as "
+                                       "multi-channel, so plain stereo is used. The rear channels have no signal.")
+                        self.set_source(count, note, note_en)
                         self.paced_loop(recorder, count, default_changed)
                     return
                 except Exception as exc:
                     if started:
                         raise
                     last_exc = exc
-                    print(f"[WARN] 无法以 {count} 声道打开回环捕获：{exc}", flush=True)
-            raise last_exc or RuntimeError("无法打开回环捕获")
+                    print(T(f"[WARN] 无法以 {count} 声道打开回环捕获：{exc}",
+                            f"[WARN] Could not open the loopback capture with {count} channels: {exc}"), flush=True)
+            raise last_exc or RuntimeError(T("无法打开回环捕获", "could not open the loopback capture"))
         except Exception as exc:
-            self.error = f"音频捕获失败：{exc}"
+            self.error = T(f"音频捕获失败：{exc}", f"Audio capture failed: {exc}")
             print(f"[ERROR] {self.error}", flush=True)
-            print("[TIP] 先执行 python server.py --demo4 验证设备连接。", flush=True)
+            print(T("[TIP] 先执行 python server.py --demo4 验证设备连接。",
+                    "[TIP] Run python server.py --demo4 first to check that the devices connect."), flush=True)
 
     def capture_forever(self) -> None:
         """Keep the system-sound capture alive.
@@ -509,9 +576,11 @@ class StereoBridge:
             self.capture()
             if self.stop_flag.is_set():
                 break
-            reason = self.error or "默认播放设备已变化或音频设备被重置"
+            reason = self.error or T("默认播放设备已变化或音频设备被重置",
+                                     "The default playback device changed or was reset")
             if reason != last:
-                print(f"[AUDIO] {reason}；正在自动重新连接系统声音…", flush=True)
+                print(T(f"[AUDIO] {reason}；正在自动重新连接系统声音…",
+                        f"[AUDIO] {reason}; reconnecting to the system sound…"), flush=True)
                 last = reason
             self.stop_flag.wait(self.RETRY_S)
 
@@ -659,7 +728,7 @@ class StereoBridge:
         """snap: devices jump to the new timing at once (a deliberate change).  glide: they drift to it
         at an inaudible rate instead (automatic buffer reduction)."""
         s = self.settings
-        return {"type": "config", "delay": s.delay_ms, "auto": s.auto_buffer,
+        return {"type": "config", "delay": s.delay_ms, "auto": s.auto_buffer, "bass": s.bass_redirect,
                 "trims": dict(s.trim), "snap": snap, "glide": glide, "source": self.source.to_dict()}
 
     async def broadcast_config(self, snap: bool = False, glide: bool = False) -> None:
@@ -694,21 +763,25 @@ class StereoBridge:
         self.levels[:] = 0.0
         devices = [{"id": p.ident, "role": p.role, "label": p.label, "ip": p.ip,
                     "rtt": p.rtt, "ahead": p.ahead, "latency": p.latency, "glitches": p.glitches,
-                    "state": p.state, "age": round(now - p.last_stats, 1) if p.last_stats else None}
+                    "state": p.state, "code": p.code,
+                    "age": round(now - p.last_stats, 1) if p.last_stats else None}
                    for p in sorted(self.clients, key=lambda p: p.ident)]
         red = self.limiter.reduction_db
         return {"type": "state", "source": self.source.to_dict(), "settings": self.settings.to_dict(),
                 "levels": {ch: round(float(lv[i]), 3) for i, ch in enumerate(ALL_ROLES)},
                 "limit": {ch: round(float(red[i]), 1) for i, ch in enumerate(ALL_ROLES)},
                 "devices": devices, "calibration": dict(self.cal), "demo": self.demo,
-                "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers, "note": self.auto_note}}
+                "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers, "note": self.auto_note,
+                         "note_en": self.auto_note_en}}
 
     # ------------------------------------------------------------------ websocket
     async def handle_join(self, ws, request, obj: dict) -> Peer | None:
         ip = request.remote or "?"
         wait = self.pin_lockout(ip)
         if wait > 0:
-            await ws.send_json({"type": "error", "message": f"尝试次数过多，请 {math.ceil(wait)} 秒后再试"})
+            await ws.send_json({"type": "error", "code": "locked",
+                                "message": f"尝试次数过多，请 {math.ceil(wait)} 秒后再试",
+                                "message_en": f"Too many attempts - try again in {math.ceil(wait)} s"})
             await ws.close()
             return None
         # compare_digest raises TypeError for non-ASCII str, so compare bytes.
@@ -717,7 +790,8 @@ class StereoBridge:
         role = ROLE_ALIASES.get(raw_role, raw_role) if isinstance(raw_role, str) else None
         if not hmac.compare_digest(requested, self.pin.encode("utf-8")) or role not in VALID_ROLES:
             self.record_pin_failure(ip)
-            await ws.send_json({"type": "error", "message": "配对码错误或声道无效"})
+            await ws.send_json({"type": "error", "code": "pin", "message": "配对码错误或声道无效",
+                                "message_en": "Wrong pairing code or invalid role"})
             await ws.close()
             return None
         self.pin_failures.pop(ip, None)
@@ -729,7 +803,7 @@ class StereoBridge:
                     label=_clean_label(obj.get("device")))
         self.next_id += 1
         (self.controllers if peer.is_control else self.clients).add(peer)
-        self.fc_active = any(p.role == "FC" for p in self.clients)
+        self.refresh_optional_roles()
         hello = {"type": "hello", "v": 2, "rate": RATE, "role": role, "channel": role,
                  "channels": peer.channels, "demo": self.demo, "config": self.config_payload(),
                  "duplicates": duplicates, "version": APP_VERSION}
@@ -744,11 +818,21 @@ class StereoBridge:
               f"panels={len(self.controllers)}", flush=True)
         return peer
 
+    def refresh_optional_roles(self) -> None:
+        """FC / LFE are only split out of the main channels while such a device is connected."""
+        self.fc_active = any(p.role == "FC" for p in self.clients)
+        lfe = any(p.role == "LFE" for p in self.clients)
+        if lfe and not self.lfe_active:
+            self.sub_filter.reset()                     # no stale filter tail from a previous session
+        self.lfe_active = lfe
+
     def handle_stats(self, peer: Peer, obj: dict) -> None:
         peer.rtt = _num(obj.get("rtt"), 0, 60000)
         peer.ahead = _num(obj.get("ahead"), -60000, 60000)
         peer.latency = _num(obj.get("lat"), 0, 5000)
         peer.state = _clean_label(obj.get("state"))[:24]
+        code = obj.get("code")
+        peer.code = code if isinstance(code, str) and re.fullmatch(r"[a-z]{1,16}", code) else ""
         g = _num(obj.get("glitches"), 0, 1e9)
         now = time.monotonic()
         if g is not None:
@@ -765,7 +849,7 @@ class StereoBridge:
             return
         self.schedule_save()
         self.refresh_gain_vec()
-        if changed & {"delay", "trim"}:
+        if changed & {"delay", "trim", "bass"}:
             await self.broadcast_config()
 
     async def handle_reset(self) -> None:
@@ -778,16 +862,21 @@ class StereoBridge:
         await self.broadcast_config(snap=True)
 
     def schedule_test(self, which: str) -> bool:
-        """Test tone(s) injected into the stream: one channel, or all four clockwise (ALL)."""
+        """Test tone(s) injected into the stream: one channel, or every channel clockwise (ALL).
+
+        The subwoofer gets a low 80 Hz tone (a real subwoofer's own crossover would swallow 660 Hz)."""
         if which != "ALL" and which not in ALL_INDEX:
             return False
         order = (which,)
         if which == "ALL":
             order = ("FL", "FC", "FR", "SR", "SL") if self.fc_active else ("FL", "FR", "SR", "SL")
+            if self.lfe_active:
+                order += ("LFE",)
         base = self.frame_cursor + int(0.25 * RATE)
         burst = sr.tone(660, 0.8)
+        bass = sr.tone(80, 0.8, 0.5)
         for k, ch in enumerate(order):
-            self.add_injection(ALL_INDEX[ch], base + int(k * 1.1 * RATE), burst)
+            self.add_injection(ALL_INDEX[ch], base + int(k * 1.1 * RATE), bass if ch == "LFE" else burst)
         return True
 
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
@@ -831,7 +920,7 @@ class StereoBridge:
             if peer is not None:
                 self.clients.discard(peer)
                 self.controllers.discard(peer)
-                self.fc_active = any(p.role == "FC" for p in self.clients)
+                self.refresh_optional_roles()
                 if peer.sending:
                     peer.sending.cancel()
                     await asyncio.gather(peer.sending, return_exceptions=True)
@@ -858,10 +947,11 @@ class StereoBridge:
             self.last_raise = now
             self.auto_raises += 1
             self.auto_note = f"检测到卡顿，已自动把共享缓冲提高到 {s.delay_ms} ms"
+            self.auto_note_en = f"Dropouts detected: the shared buffer was raised to {s.delay_ms} ms"
             self.glitch_events.clear()
             self.schedule_save()
             await self.broadcast_config()
-            print(f"[AUTO] {self.auto_note}", flush=True)
+            print(f"[AUTO] {T(self.auto_note, self.auto_note_en)}", flush=True)
             return True
         if (s.auto_buffer and s.delay_ms > s.delay_base and self.clients and not recent
                 and now - self.last_glitch_at > STABLE_S and now - self.last_raise > STABLE_S
@@ -871,9 +961,11 @@ class StereoBridge:
             self.auto_lowers += 1
             self.auto_note = (f"网络已稳定，共享缓冲正在平滑降回 {s.delay_ms} ms"
                               f"（你设定的是 {s.delay_base} ms）")
+            self.auto_note_en = (f"The network is stable: the shared buffer is gliding back to {s.delay_ms} ms "
+                                 f"(you chose {s.delay_base} ms)")
             self.schedule_save()
             await self.broadcast_config(glide=True)
-            print(f"[AUTO] {self.auto_note}", flush=True)
+            print(f"[AUTO] {T(self.auto_note, self.auto_note_en)}", flush=True)
             return True
         return False
 
@@ -897,8 +989,8 @@ class StereoBridge:
         if not self.calibrating and self.loop is not None:
             self.tasks.append(self.loop.create_task(self.run_calibration()))
 
-    async def set_cal(self, status: str, message: str, detail=None) -> None:
-        self.cal = {"status": status, "message": message, "detail": detail}
+    async def set_cal(self, status: str, message: str, detail=None, message_en: str = "") -> None:
+        self.cal = {"status": status, "message": message, "message_en": message_en or message, "detail": detail}
 
     def calibration_worker(self, present: list[str]):
         """Record the laptop microphone while a click is played through each connected channel.
@@ -909,7 +1001,9 @@ class StereoBridge:
         import soundcard as sc
         mic = sc.default_microphone()
         if mic is None:
-            raise RuntimeError("找不到电脑麦克风。请在 Windows 隐私设置里允许桌面应用使用麦克风。")
+            raise RuntimeError("找不到电脑麦克风。请在 Windows 隐私设置里允许桌面应用使用麦克风。"
+                               " | No microphone found. Allow desktop apps to use the microphone in "
+                               "Windows privacy settings.")
         lead, gap = 0.8, 1.2
         total = int((lead + gap * len(present) + 1.2) * RATE)
         click = sr.calibration_click()
@@ -932,9 +1026,12 @@ class StereoBridge:
         try:
             present = self.present_channels()
             if not present:
-                await self.set_cal("error", "没有已连接的播放设备。请先让手机/平板连接。")
+                await self.set_cal("error", "没有已连接的播放设备。请先让手机/平板连接。",
+                                   message_en="No playback device is connected. Connect the phones/tablets first.")
                 return
-            await self.set_cal("running", "校准中：请保持安静，约 10 秒。电脑麦克风需要能听到每个设备发出的“滴”声。")
+            await self.set_cal("running", "校准中：请保持安静，约 10 秒。电脑麦克风需要能听到每个设备发出的“滴”声。",
+                               message_en="Calibrating: please keep quiet for about 10 s. The PC microphone must "
+                                          "hear the beep from every device.")
             delay_ms = self.settings.delay_ms
             trims_before = dict(self.settings.trim)
             t0, starts, mic = await asyncio.to_thread(self.calibration_worker, present)
@@ -949,9 +1046,12 @@ class StereoBridge:
             residuals, missing = sr.measure_residuals(mic, RATE, t0, expected)
             if len(residuals) < 2:
                 found = "只听到 1 个声道" if residuals else "没有听到任何测试声"
+                found_en = "Only 1 channel was heard" if residuals else "No test sound was heard"
                 await self.set_cal("error", f"{found}，无法对齐。请把电脑（麦克风）放在听音位置附近、"
                                             "调大各设备音量并保持安静后重试。",
-                                   {"missing": missing})
+                                   {"missing": missing},
+                                   f"{found_en}, so nothing could be aligned. Put the PC (microphone) near the "
+                                   "listening position, turn the devices up, keep quiet and try again.")
                 return
             new_trims = sr.compute_trims(trims_before, residuals, TRIM_LIMIT)
             mean = sum(residuals.values()) / len(residuals)
@@ -960,11 +1060,13 @@ class StereoBridge:
             self.schedule_save()
             await self.broadcast_config(snap=True)
             msg = "校准完成：各声道已按实测延迟对齐。"
+            msg_en = "Calibration done: every channel is aligned to its measured delay."
             if missing:
                 msg += f" 未检测到：{'、'.join(missing)}（保持原补偿）。"
-            await self.set_cal("done", msg, {"offsets_ms": offsets, "trim": new_trims, "missing": missing})
+                msg_en += f" Not detected: {', '.join(missing)} (compensation unchanged)."
+            await self.set_cal("done", msg, {"offsets_ms": offsets, "trim": new_trims, "missing": missing}, msg_en)
         except Exception as exc:
-            await self.set_cal("error", f"校准失败：{exc}")
+            await self.set_cal("error", f"校准失败：{exc}", message_en=f"Calibration failed: {exc}")
         finally:
             self.calibrating = False
 
@@ -1023,7 +1125,8 @@ class StereoBridge:
 def find_loopback(sc):
     speaker = sc.default_speaker()
     if speaker is None:
-        raise RuntimeError("Windows 没有默认播放设备。请先选择默认扬声器。")
+        raise RuntimeError(T("Windows 没有默认播放设备。请先选择默认扬声器。",
+                             "Windows has no default playback device. Choose a default speaker first."))
     try:
         mic = sc.get_microphone(speaker.id, include_loopback=True)
     except Exception:
@@ -1032,7 +1135,7 @@ def find_loopback(sc):
         loopbacks = [m for m in sc.all_microphones(include_loopback=True) if m.isloopback]
         mic = next((m for m in loopbacks if m.name == speaker.name), None)
     if mic is None:
-        raise RuntimeError(f"找不到回环录音设备：{speaker.name}")
+        raise RuntimeError(T(f"找不到回环录音设备：{speaker.name}", f"No loopback capture device for: {speaker.name}"))
     return speaker, mic
 
 
@@ -1051,34 +1154,48 @@ def probe() -> int:
     """Print every audio device and its channel count, and say whether real 4.0+ is available."""
     import soundcard as sc
     default = sc.default_speaker()
-    print("\n=== 播放设备（扬声器）===")
+    ch = T("声道", "ch")
+    print(T("\n=== 播放设备（扬声器）===", "\n=== Playback devices (speakers) ==="))
     for s in sc.all_speakers():
-        mark = "  <== 默认" if default is not None and s.id == default.id else ""
-        print(f"  {s.name}  | {getattr(s, 'channels', '?')} 声道{mark}")
-    print("\n=== 回环捕获设备 ===")
+        mark = T("  <== 默认", "  <== default") if default is not None and s.id == default.id else ""
+        print(f"  {s.name}  | {getattr(s, 'channels', '?')} {ch}{mark}")
+    print(T("\n=== 回环捕获设备 ===", "\n=== Loopback capture devices ==="))
     for m in sc.all_microphones(include_loopback=True):
         if m.isloopback:
-            print(f"  {m.name}  | {getattr(m, 'channels', '?')} 声道")
+            print(f"  {m.name}  | {getattr(m, 'channels', '?')} {ch}")
     mic_default = sc.default_microphone()
-    print("\n=== 麦克风（用于自动校准）===")
-    print(f"  {mic_default.name if mic_default else '没有找到默认麦克风'}")
+    print(T("\n=== 麦克风（用于自动校准）===", "\n=== Microphone (for auto calibration) ==="))
+    print(f"  {mic_default.name if mic_default else T('没有找到默认麦克风', 'no default microphone found')}")
     print()
     if default is None:
-        print("[结果] 没有默认播放设备。")
+        print(T("[结果] 没有默认播放设备。", "[RESULT] There is no default playback device."))
         return 1
     n = native_channels(default, default)
     info = sr.classify(n)
     if info.real_surround:
-        print(f"[结果] 默认播放设备「{default.name}」是 {n} 声道（{info.layout}）：可以提取真实的后置声道。")
-        print(f"       运行 {LAUNCH_DEMO4} 听一遍每个声道，再运行 {LAUNCH_MAIN}。")
+        print(T(f"[结果] 默认播放设备「{default.name}」是 {n} 声道（{info.layout}）：可以提取真实的后置声道。",
+                f"[RESULT] The default playback device \"{default.name}\" has {n} channels ({info.layout}): "
+                "real rear channels are available."))
+        if info.has_lfe:
+            print(T("       其中包含 LFE（低音炮）声道，可以加一台设备作为低音炮。",
+                    "       It includes the LFE (subwoofer) channel: one device can play it as a subwoofer."))
+        print(T(f"       运行 {launch_demo4()} 听一遍每个声道，再运行 {launch_main()}。",
+                f"       Run {launch_demo4()} to hear every channel once, then run {launch_main()}."))
     else:
-        print(f"[结果] 默认播放设备「{default.name}」当前只有 {n} 声道：只能得到普通立体声。")
-        print("       后置声道不会有声音，程序不会伪造环绕声。可以这样处理：")
-        print("       1) 声音设置 → 播放 → 选中设备 → 配置扬声器，选 4.0（四声道）/5.1/7.1；")
-        print("          或 属性 → 高级 里把格式改为多声道（部分声卡不提供此选项）；")
-        print("       2) 笔记本自带的扬声器通常只有立体声，可改用支持多声道的虚拟声卡作为默认播放设备，")
-        print("          并在其设置里选择 4/6/8 声道（是否可行取决于虚拟声卡驱动）；")
-        print("       3) 播放器/游戏里把音频输出设为 4.0/5.1/7.1，而不是“立体声”。")
+        print(T(f"[结果] 默认播放设备「{default.name}」当前只有 {n} 声道：只能得到普通立体声。",
+                f"[RESULT] The default playback device \"{default.name}\" has only {n} channels: plain stereo."))
+        print(T("       后置声道不会有声音，程序不会伪造环绕声。可以这样处理：",
+                "       The rear channels will be silent - surround is never faked. What you can do:"))
+        print(T("       1) 声音设置 → 播放 → 选中设备 → 配置扬声器，选 4.0（四声道）/5.1/7.1；",
+                "       1) Sound settings -> Playback -> select the device -> Configure: Quadraphonic / 5.1 / 7.1;"))
+        print(T("          或 属性 → 高级 里把格式改为多声道（部分声卡不提供此选项）；",
+                "          or Properties -> Advanced: pick a multi-channel format (not every sound card has one);"))
+        print(T("       2) 笔记本自带的扬声器通常只有立体声，可改用支持多声道的虚拟声卡作为默认播放设备，",
+                "       2) Laptop speakers are usually stereo only: make a multi-channel virtual sound card the"))
+        print(T("          并在其设置里选择 4/6/8 声道（是否可行取决于虚拟声卡驱动）；",
+                "          default playback device and set it to 4/6/8 channels (depends on its driver);"))
+        print(T("       3) 播放器/游戏里把音频输出设为 4.0/5.1/7.1，而不是“立体声”。",
+                "       3) In the player / game set the audio output to 4.0 / 5.1 / 7.1 instead of \"stereo\"."))
     return 0
 
 
@@ -1087,23 +1204,28 @@ def play_test() -> int:
     import soundcard as sc
     speaker = sc.default_speaker()
     if speaker is None:
-        print("[ERROR] Windows 没有默认播放设备。")
+        print(T("[ERROR] Windows 没有默认播放设备。", "[ERROR] Windows has no default playback device."))
         return 1
     n = native_channels(speaker, speaker)
     layout = sr.WINDOWS_LAYOUTS.get(n) or (("FL", "FR") if n == 2 else tuple(f"CH{i + 1}" for i in range(n)))
-    print(f"默认播放设备：{speaker.name}，{n} 声道")
+    print(T(f"默认播放设备：{speaker.name}，{n} 声道", f"Default playback device: {speaker.name}, {n} channels"))
     if n < 4:
-        print("[提示] 只有普通立体声：没有后置声道可测试。请先在 Windows 里配置 4.0/5.1/7.1。")
-    print(f"请先在另一个窗口运行 {LAUNCH_MAIN}（或带 --host 的版本），再在手机/平板上点“开始接收并播放”。")
-    print("每个声道会依次响约 1 秒，音高不同；FL=前左，FR=前右，BL/BR（或 SL/SR）=后左/后右。\n")
+        print(T("[提示] 只有普通立体声：没有后置声道可测试。请先在 Windows 里配置 4.0/5.1/7.1。",
+                "[TIP] Plain stereo only: there are no rear channels to test. Configure 4.0/5.1/7.1 in Windows."))
+    print(T(f"请先在另一个窗口运行 {launch_main()}（或带 --host 的版本），再在手机/平板上点“开始接收并播放”。",
+            f"First run {launch_main()} in another window (or with --host), then tap \"Start\" on the phones/tablets."))
+    print(T("每个声道会依次响约 1 秒，音高不同；FL=前左，FR=前右，BL/BR（或 SL/SR）=后左/后右，LFE=低音炮。\n",
+            "Each channel plays for about 1 s with its own pitch; FL/FR = front left/right, BL/BR (or SL/SR) = "
+            "rear left/right, LFE = subwoofer.\n"))
     freqs = (440, 554, 660, 740, 880, 990, 1100, 1320)
     silence = np.zeros((int(0.4 * RATE), n), dtype=np.float32)
     with speaker.player(samplerate=RATE, channels=n) as player:
         for _ in range(2):
             for i, name in enumerate(layout):
                 data = np.zeros((int(1.0 * RATE), n), dtype=np.float32)
-                data[:, i] = sr.tone(freqs[i % len(freqs)], 1.0, 0.3)
-                print(f"  → {name}  ({freqs[i % len(freqs)]} Hz)", flush=True)
+                freq = 60 if name == "LFE" else freqs[i % len(freqs)]       # a subwoofer cannot play 740 Hz
+                data[:, i] = sr.tone(freq, 1.0, 0.3)
+                print(f"  → {name}  ({freq} Hz)", flush=True)
                 player.play(data)
                 player.play(silence)
     return 0
@@ -1157,14 +1279,17 @@ def print_join_qr(url: str) -> None:
     try:
         art.encode(enc)
     except (UnicodeEncodeError, LookupError):
-        print("(这个控制台无法显示二维码；可在电脑浏览器打开控制面板，那里也有扫码加入。)")
+        print(T("(这个控制台无法显示二维码；可在电脑浏览器打开控制面板，那里也有扫码加入。)",
+                "(This console cannot show the QR code; open the control panel in the PC's browser - it shows "
+                "the same code.)"))
         return
-    print("用手机相机扫码直接打开（已带配对码）：")
+    print(T("用手机相机扫码直接打开（已带配对码）：", "Scan with a phone camera to open the page (pairing code included):"))
     print(art)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="StereoBridge 4.0 multi-device surround server")
+    global CONSOLE_LANG
+    parser = argparse.ArgumentParser(description="StereoBridge multi-device surround server")
     parser.add_argument("--demo", action="store_true", help="Stereo test tones: L=440 Hz / R=660 Hz")
     parser.add_argument("--demo4", action="store_true",
                         help="Four independent test tones: FL 440, FR 660, SL 880, SR 1320 Hz")
@@ -1175,7 +1300,8 @@ def main():
     parser.add_argument("--host", default="0.0.0.0", help="Listen on all interfaces by default")
     parser.add_argument("--no-center-mix", action="store_true",
                         help="5.1/7.1: do not fold the centre channel into FL/FR")
-    parser.add_argument("--lfe-mix", action="store_true", help="5.1/7.1: fold LFE into FL/FR (off by default)")
+    parser.add_argument("--lfe-mix", action="store_true",
+                        help="5.1/7.1: fold LFE into FL/FR while no subwoofer device is connected (off by default)")
     parser.add_argument("--no-side-fold", action="store_true",
                         help="7.1: do not fold the side channels into SL/SR (use rear channels only)")
     parser.add_argument("--no-persist", action="store_true",
@@ -1183,8 +1309,11 @@ def main():
     parser.add_argument("--pin", help="Use this 6-digit pairing code (not saved)")
     parser.add_argument("--new-pin", action="store_true",
                         help="Make a new random pairing code instead of reusing the saved one")
+    parser.add_argument("--lang", choices=("auto", "zh", "en"), default="auto",
+                        help="Console language (default: the Windows display language; the web page has its own switch)")
     parser.add_argument("--version", action="version", version=f"StereoBridge {APP_VERSION}")
     args = parser.parse_args()
+    CONSOLE_LANG = detect_lang() if args.lang == "auto" else args.lang
     if args.probe:
         raise SystemExit(probe())
     if args.play_test:
@@ -1197,26 +1326,30 @@ def main():
     bridge = StereoBridge(pin, demo, "quad" if args.demo4 else "stereo",
                           None if args.no_persist else SETTINGS_FILE, renderer, join_urls=links)
     print(f"\n========== StereoBridge {APP_VERSION} ==========")
-    print(f"Pairing PIN: {pin}   (kept between restarts; --new-pin makes a new one)")
+    print(T(f"配对码 Pairing PIN: {pin}   （重启后不变；--new-pin 可换新的）",
+            f"Pairing PIN: {pin}   (kept between restarts; --new-pin makes a new one)"))
     if args.host in ("127.0.0.1", "localhost"):
-        print(f"PC: http://{args.host}:{args.port}")
-        print("Listening on this PC only. For phones, specify a trusted interface with --host.")
+        print(T(f"电脑: http://{args.host}:{args.port}", f"PC: http://{args.host}:{args.port}"))
+        print(T("只在本机监听。要让手机连接，请用 --host 指定一个可信的网卡。",
+                "Listening on this PC only. For phones, specify a trusted interface with --host."))
     elif args.host == "0.0.0.0":
-        print(f"PC: http://127.0.0.1:{args.port}")
+        print(T(f"电脑: http://127.0.0.1:{args.port}", f"PC: http://127.0.0.1:{args.port}"))
         for ip in private_ips():
-            print(f"Phone: http://{ip}:{args.port}")
+            print(T(f"手机: http://{ip}:{args.port}", f"Phone: http://{ip}:{args.port}"))
     else:
         # Bound to one interface only: 127.0.0.1 would NOT work, the PC's browser must use this address too.
-        print(f"PC and phones: http://{args.host}:{args.port}")
+        print(T(f"电脑和手机: http://{args.host}:{args.port}", f"PC and phones: http://{args.host}:{args.port}"))
     if links:
         print_join_qr(links[0])
     if args.demo4:
-        print("Demo audio mode: 4 independent test tones (FL 440 / FR 660 / SL 880 / SR 1320 Hz)")
+        print(T("演示音频：4 个独立测试音（FL 440 / FR 660 / SL 880 / SR 1320 Hz）",
+                "Demo audio mode: 4 independent test tones (FL 440 / FR 660 / SL 880 / SR 1320 Hz)"))
     elif args.demo:
-        print("Demo audio mode: stereo test tones (rear channels silent)")
+        print(T("演示音频：立体声测试音（后置无声）", "Demo audio mode: stereo test tones (rear channels silent)"))
     else:
-        print("Windows system-output capture mode (all native channels; stereo is never faked into 4.0)")
-    print("Keep this window open. Ctrl+C to stop.\n", flush=True)
+        print(T("捕获 Windows 系统声音（全部原生声道；立体声不会被伪造成环绕声）",
+                "Windows system-output capture mode (all native channels; stereo is never faked into surround)"))
+    print(T("请保持这个窗口打开。按 Ctrl+C 停止。\n", "Keep this window open. Ctrl+C to stop.\n"), flush=True)
     web.run_app(bridge.make_app(), host=args.host, port=args.port, print=None)
 
 
@@ -1240,7 +1373,7 @@ def run() -> None:
 
 def _pause() -> None:
     try:
-        input("\n按回车键关闭窗口… (Press Enter to close)")
+        input(T("\n按回车键关闭窗口… (Press Enter to close)", "\nPress Enter to close…"))
     except (EOFError, OSError):
         pass
 

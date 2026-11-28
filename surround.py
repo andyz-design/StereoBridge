@@ -6,6 +6,9 @@ Roles / logical output channels
 -------------------------------
 FL, FR  front left / front right     (e.g. iPhone, Android phone)
 SL, SR  surround (rear) left / right (e.g. one tablet playing both, role "REAR")
+FC      optional front centre        (the real centre channel of 5.1 / 7.1)
+LFE     optional subwoofer           (the real LFE channel of 5.1 / 7.1, plus - with bass management -
+                                      the bass below 120 Hz of the main channels; low-passed at 120 Hz)
 
 What counts as "real" surround
 ------------------------------
@@ -25,9 +28,11 @@ RATE = 48_000
 ROLES = ("FL", "FR", "SL", "SR")                 # column order of the routed 4-channel block
 ROLE_INDEX = {name: i for i, name in enumerate(ROLES)}
 CENTER = "FC"                                    # optional 5th output: the real front-centre channel
-ALL_ROLES = ROLES + (CENTER,)                    # column order of the routed 5-column block
+SUB = "LFE"                                      # optional 6th output: the subwoofer
+ALL_ROLES = ROLES + (CENTER, SUB)                # column order of the routed 6-column block
 ALL_INDEX = {name: i for i, name in enumerate(ALL_ROLES)}
 SQRT_HALF = 0.70710678                           # -3 dB, the standard downmix coefficient
+CROSSOVER_HZ = 120.0                             # subwoofer low-pass / bass-management crossover
 
 # Windows interleaves WASAPI channels in ascending speaker-mask-bit order.
 WINDOWS_LAYOUTS = {
@@ -45,7 +50,12 @@ class SourceInfo:
     channels: int
     layout: str          # mono | stereo | quad | 5.1 | 7.1 | unsupported
     real_surround: bool  # True only for 4 / 6 / 8 channel input from Windows
-    note: str
+    note: str            # Chinese (the original UI language)
+    note_en: str = ""    # English; the page shows it when its language is English
+
+    @property
+    def has_lfe(self) -> bool:
+        return self.channels in (6, 8)
 
     def to_dict(self) -> dict:
         return {
@@ -53,6 +63,8 @@ class SourceInfo:
             "layout": self.layout,
             "real_surround": self.real_surround,
             "note": self.note,
+            "note_en": self.note_en or self.note,
+            "lfe": self.has_lfe,
             # Always spelled out, so the UI can never mislabel a plain 4.0 bed as Dolby Atmos.
             "format": "PCM 声道型 4.0",
             "atmos": False,
@@ -65,19 +77,30 @@ _STEREO_NOTE = ("电脑当前输出的只是普通立体声，没有真实的后
                 "并让游戏或播放器输出多声道。")
 
 
-def classify(channels: int, note: str | None = None) -> SourceInfo:
-    if channels == 4:
-        return SourceInfo(4, "quad", True, note or "Windows 提供真实 4.0（四声道）输入。")
-    if channels == 6:
-        return SourceInfo(6, "5.1", True, note or "Windows 提供真实 5.1 输入，已提取环绕声道作为 SL/SR。")
-    if channels == 8:
-        return SourceInfo(8, "7.1", True, note or "Windows 提供真实 7.1 输入，已提取后置/侧环绕作为 SL/SR。")
-    if channels == 2:
-        return SourceInfo(2, "stereo", False, note or _STEREO_NOTE)
-    if channels == 1:
-        return SourceInfo(1, "mono", False, note or "电脑输出是单声道，没有后置声道。")
-    return SourceInfo(channels, "unsupported", False,
-                      note or f"不支持的 {channels} 声道布局，只使用前两个声道作为 FL/FR，后置无声。")
+_STEREO_NOTE_EN = ("The PC is only playing plain stereo, so there are no real rear channels: front left/right "
+                   "play normally, rear left/right stay silent (nothing is faked from L-R or similar tricks). "
+                   "In Windows Sound settings, configure the playback device as Quadraphonic / 5.1 / 7.1 and "
+                   "let the game or player output multi-channel audio.")
+
+_NOTES = {
+    4: ("Windows 提供真实 4.0（四声道）输入。", "Windows delivers real 4.0 (quadraphonic) audio."),
+    6: ("Windows 提供真实 5.1 输入，已提取环绕声道作为 SL/SR，LFE 可送往低音炮。",
+        "Windows delivers real 5.1 audio: the surround channels play as SL/SR, LFE can go to a subwoofer."),
+    8: ("Windows 提供真实 7.1 输入，已提取后置/侧环绕作为 SL/SR，LFE 可送往低音炮。",
+        "Windows delivers real 7.1 audio: back/side surrounds play as SL/SR, LFE can go to a subwoofer."),
+    2: (_STEREO_NOTE, _STEREO_NOTE_EN),
+    1: ("电脑输出是单声道，没有后置声道。", "The PC output is mono: there are no rear channels."),
+}
+
+
+def classify(channels: int, note: str | None = None, note_en: str | None = None) -> SourceInfo:
+    layout = {4: "quad", 6: "5.1", 8: "7.1", 2: "stereo", 1: "mono"}.get(channels, "unsupported")
+    zh, en = _NOTES.get(channels, (f"不支持的 {channels} 声道布局，只使用前两个声道作为 FL/FR，后置无声。",
+                                   f"Unsupported {channels}-channel layout: only the first two channels are "
+                                   "used as FL/FR, the rear stays silent."))
+    if note is not None:                        # a caller-supplied note replaces both languages
+        zh, en = note, (note_en or note)
+    return SourceInfo(channels, layout, channels in (4, 6, 8), zh, en)
 
 
 # --------------------------------------------------------------------------------------
@@ -133,6 +156,78 @@ def route(frames: np.ndarray, matrix: np.ndarray) -> np.ndarray:
     return (frames @ matrix).astype(np.float32)
 
 
+def lfe_channel(frames: np.ndarray) -> np.ndarray:
+    """The real LFE (subwoofer) channel of a 5.1 / 7.1 capture (column 3); silence for every other layout."""
+    if frames.ndim == 2 and frames.shape[1] in (6, 8):
+        return frames[:, 3].astype(np.float32)
+    return np.zeros(len(frames), dtype=np.float32)
+
+
+def main_bass(frames: np.ndarray) -> np.ndarray:
+    """Bass management input: the average of every main (non-LFE) channel Windows delivers.
+
+    Low-passed afterwards, this is the part of the music small speakers cannot reproduce - what an AV
+    receiver sends to the subwoofer ("bass redirection").  It only re-routes frequencies that really are in
+    the source; nothing is synthesised.  An average never exceeds the loudest channel, so it cannot overload."""
+    if frames.ndim != 2 or not frames.shape[1]:
+        return np.zeros(len(frames), dtype=np.float32)
+    mains = np.delete(frames, 3, axis=1) if frames.shape[1] in (6, 8) else frames
+    return mains.mean(axis=1).astype(np.float32)
+
+
+def _butter2_lowpass(cutoff: float, rate: int) -> tuple[tuple[float, float, float], tuple[float, float]]:
+    """2nd-order Butterworth low-pass (RBJ cookbook, Q = 1/sqrt(2)): (b0, b1, b2), (a1, a2)."""
+    w0 = 2.0 * np.pi * cutoff / rate
+    alpha = np.sin(w0) / (2.0 * SQRT_HALF)
+    cw = np.cos(w0)
+    a0 = 1.0 + alpha
+    b = ((1.0 - cw) / 2.0 / a0, (1.0 - cw) / a0, (1.0 - cw) / 2.0 / a0)
+    a = (-2.0 * cw / a0, (1.0 - alpha) / a0)
+    return b, a
+
+
+class LowPass:
+    """Linkwitz-Riley 4th-order low-pass (two cascaded Butterworth stages) for the subwoofer channel.
+
+    A per-sample IIR loop in Python would cost ~2 ms per 20 ms block, so the filter's impulse response is
+    computed once (it has decayed below -200 dB within the 2048 taps used) and applied by FFT overlap-add:
+    exact to float precision, vectorised, a few tens of microseconds per block."""
+
+    def __init__(self, cutoff: float = CROSSOVER_HZ, rate: int = RATE, taps: int = 2048):
+        b, a = _butter2_lowpass(cutoff, rate)
+        ir = np.zeros(taps)
+        ir[0] = 1.0
+        for _ in range(2):                                  # cascade two identical biquads
+            y = np.zeros(taps)
+            x1 = x2 = y1 = y2 = 0.0
+            for i, x0 in enumerate(ir):
+                y0 = b[0] * x0 + b[1] * x1 + b[2] * x2 - a[0] * y1 - a[1] * y2
+                y[i] = y0
+                x2, x1, y2, y1 = x1, x0, y1, y0
+            ir = y
+        self.ir = ir
+        self.taps = taps
+        self.tail = np.zeros(taps - 1)
+        self._spectra: dict[int, np.ndarray] = {}
+
+    def reset(self) -> None:
+        self.tail[:] = 0.0
+
+    def process(self, x: np.ndarray) -> np.ndarray:
+        n = len(x)
+        if not n:
+            return np.zeros(0, dtype=np.float32)
+        full = n + self.taps - 1
+        size = 1 << (full - 1).bit_length()
+        spec = self._spectra.get(size)
+        if spec is None:
+            spec = self._spectra[size] = np.fft.rfft(self.ir, size)
+        y = np.fft.irfft(np.fft.rfft(np.asarray(x, dtype=np.float64), size) * spec, size)[:full]
+        y[:self.taps - 1] += self.tail
+        self.tail = y[n:].copy()
+        return y[:n].astype(np.float32)
+
+
 def center_channel(frames: np.ndarray) -> np.ndarray:
     """The real front-centre channel of a 5.1 / 7.1 capture (column 2); silence for every other layout.
 
@@ -159,12 +254,20 @@ class SpatialRenderer:
     is_dolby_atmos = False
 
     def render(self, frames: np.ndarray, source: SourceInfo,
-               split_center: bool = False) -> np.ndarray:  # pragma: no cover
+               split_center: bool = False, split_lfe: bool = False) -> np.ndarray:  # pragma: no cover
         raise NotImplementedError
 
     def center(self, frames: np.ndarray) -> np.ndarray:
         """Front-centre channel for a dedicated FC device (silence when the source has none)."""
         return center_channel(frames)
+
+    def sub(self, frames: np.ndarray, bass_redirect: bool = True) -> np.ndarray:
+        """Subwoofer feed BEFORE the low-pass: the real LFE channel, plus the main channels' bass when
+        bass management is on."""
+        out = lfe_channel(frames)
+        if bass_redirect:
+            out = out + main_bass(frames)
+        return out
 
     def describe(self) -> dict:
         return {"renderer": self.name, "dolby_atmos": self.is_dolby_atmos}
@@ -178,22 +281,26 @@ class ChannelBedRenderer(SpatialRenderer):
         self.mix_options = mix_options
         self._cache: dict[tuple[int, bool], np.ndarray] = {}
 
-    def matrix(self, channels: int, split_center: bool = False) -> np.ndarray:
-        """split_center=True: a dedicated FC device plays the centre, so it is NOT folded into FL/FR."""
-        key = (channels, split_center)
+    def matrix(self, channels: int, split_center: bool = False, split_lfe: bool = False) -> np.ndarray:
+        """split_center=True: a dedicated FC device plays the centre, so it is NOT folded into FL/FR.
+        split_lfe=True: a subwoofer device plays the LFE, so it is not folded in either (--lfe-mix)."""
+        key = (channels, split_center, split_lfe)
         if key not in self._cache:
             opts = dict(self.mix_options)
             if split_center:
                 opts["center_mix"] = False
+            if split_lfe:
+                opts["lfe_mix"] = False
             self._cache[key] = mixing_matrix(channels, **opts)
         return self._cache[key]
 
-    def render(self, frames: np.ndarray, source: SourceInfo, split_center: bool = False) -> np.ndarray:
-        return route(frames, self.matrix(frames.shape[1], split_center))
+    def render(self, frames: np.ndarray, source: SourceInfo, split_center: bool = False,
+               split_lfe: bool = False) -> np.ndarray:
+        return route(frames, self.matrix(frames.shape[1], split_center, split_lfe))
 
 
 # --------------------------------------------------------------------------------------
-# Click / distortion protection (runs on every 20 ms block, vectorised over the 5 outputs)
+# Click / distortion protection (runs on every 20 ms block, vectorised over the 6 outputs)
 # --------------------------------------------------------------------------------------
 SOFT_KNEE = 0.9
 
@@ -307,7 +414,7 @@ def pack_roles(four: np.ndarray, first_frame: int, first_ms: float) -> dict[str,
     """One packet per receiver role.
 
     Header (12 bytes, little endian): u32 frame index | f64 source-clock ms.
-    FL/FR/SL/SR (and FC, when the block has a 5th column) packets carry mono int16.  "REAR" carries
+    FL/FR/SL/SR (and FC / LFE, when the block has a 5th / 6th column) packets carry mono int16.  "REAR" carries
     interleaved int16 [SL0 SR0 SL1 SR1 ...] so one tablet can play both rear channels as a real stereo pair.
     """
     header = struct.pack("<Id", first_frame & 0xFFFFFFFF, first_ms)

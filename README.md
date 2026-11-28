@@ -6,12 +6,14 @@
 
 *Turn the phones and tablets you already own into a real 4.0 / 5.1 surround system for your Windows PC — over Wi-Fi, in the browser, no app to install.*
 
+**中文** · [English](README.en.md)
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-2b2f36)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-2b2f36)
 ![Clients](https://img.shields.io/badge/clients-iPhone%20%C2%B7%20Android%20%C2%B7%20iPad%20%C2%B7%20%E5%B9%B3%E6%9D%BF-2b2f36)
 
-[下载最新版](../../releases/latest) · [快速开始](#快速开始) · [详细使用手册](README-中文.md) · [设计与技术文档](docs/redesign)
+[下载最新版](../../releases/latest) · [快速开始](#快速开始) · [详细使用手册](README-中文.md) · [设计与技术文档](docs/redesign) · [English](README.en.md)
 
 <img src="docs/images/ex.gif" alt="StereoBridge 控制面板演示：五个声道的电平、音量、补偿与状态实时变化" width="100%">
 
@@ -28,11 +30,14 @@ StereoBridge 捕获 Windows 正在播放的**真实多声道音频**（4.0 / 5.1
                                   你
                          ╱                 ╲
                   平板横放：SL 后左  +  SR 后右（一台设备播两路）
+
+            低音炮 LFE（可选）：一台接了低音音箱 / 大蓝牙音箱的设备
 ```
 
 - 后置声道只来自 Windows 真正输出的多声道，**不会用 L−R、混响之类的算法伪造环绕声**；电脑只输出立体声时，界面会明确告诉你。
 - 浏览器即客户端：手机、平板打开一个网址就能用，不需要安装任何 App。
-- 只用两部手机时，就是一套左右立体声。
+- 只用两部手机时，就是一套左右立体声；加上前中 FC 和低音炮 LFE，就是完整的 5.1。
+- 界面支持中文和英文：按浏览器语言自动选择，右上角一键切换；电脑端控制台跟随 Windows 显示语言。
 
 ## 特性
 
@@ -40,11 +45,13 @@ StereoBridge 捕获 Windows 正在播放的**真实多声道音频**（4.0 / 5.1
 |---|---|
 | **扫码即连** | 启动后控制台和控制面板都会显示二维码，手机相机一扫就打开页面，配对码自动填好 |
 | **多设备同步** | 统一时间轴 + 共享缓冲；自动测出并补偿每台设备自身的输出延迟（含蓝牙耳机 / 音箱）；可用电脑麦克风一键自动校准 |
-| **控制面板** | 一屏看全五个声道：实时电平、设备、状态灯、往返 / 余量 / 输出延迟；独立音量、静音、延迟补偿；总音量；依次测试 |
+| **低音炮 LFE** | 播放 5.1 / 7.1 的低频效果声道；“低音管理”把各声道 120 Hz 以下的低音也送给低音炮（AV 功放的标准做法），普通立体声音乐也有低音；电脑端 120 Hz Linkwitz-Riley 低通 |
+| **控制面板** | 一屏看全六个声道：实时电平、设备、状态灯、往返 / 余量 / 输出延迟；独立音量、静音、延迟补偿；总音量；依次测试 |
 | **自适应缓冲** | 网络卡顿时自动加大缓冲；网络稳定后再平滑降回你设定的值，过程中听不出变化 |
 | **不破音** | 峰值限幅 + 软削波代替硬削顶，音量变化与断流接缝都做了平滑，手机小喇叭可开启低音保护 |
 | **为手机优化** | iPhone 静音开关打开也能出声；锁屏 / 通知栏播放控制；被来电或其他 App 打断后自动恢复；角色重复提示；平板转向后自动换回左右设置 |
 | **诚实的信号提示** | 始终标注“PCM 声道型 4.0（不是 Dolby Atmos）”；没有后置 / 中置信号时如实显示 |
+| **中英双语** | 网页按浏览器语言自动切换，也可手动切换并记住；服务端提示、校准结果、控制台输出都有中英文 |
 | **局域网自用** | 6 位配对码 + 输错锁定；数据只在你的局域网内传输 |
 
 ## 截图
@@ -66,7 +73,7 @@ StereoBridge 捕获 Windows 正在播放的**真实多声道音频**（4.0 / 5.1
 
 1. 到 [Releases](../../releases/latest) 下载 `StereoBridge-v*-windows-x64.zip`，解压到任意文件夹（建议英文路径）。
 2. 双击 **`启动.cmd`**（或直接双击 `StereoBridge.exe`）。第一次运行时 Windows 防火墙会询问，请只在**专用网络**中允许。
-3. 用手机相机扫描窗口里的二维码，选择这台设备的角色（FL / FR / SL+SR …），点「开始接收并播放」。
+3. 用手机相机扫描窗口里的二维码，选择这台设备的角色（FL / FR / SL+SR / FC / LFE …），点「开始接收并播放」。
 4. 电脑浏览器打开同一地址并选择「控制面板」，即可调节音量、补偿并运行自动校准。
 
 > 发布版是未签名的单文件程序，Windows SmartScreen 可能提示“已保护你的电脑”，点「更多信息 → 仍要运行」即可。也可以按方式二从源码运行。
@@ -92,6 +99,7 @@ cd StereoBridge
 | `--host IP` / `--port N` | 监听地址，默认 `0.0.0.0:8765` |
 | `--new-pin` / `--pin 123456` | 生成新配对码 / 指定配对码 |
 | `--no-persist` | 不读写本机设置和配对码文件 |
+| `--lang zh` / `--lang en` | 控制台语言（默认跟随 Windows 显示语言） |
 
 ### 让 Windows 输出多声道
 
@@ -100,7 +108,7 @@ cd StereoBridge
 ## 工作原理
 
 ```
-Windows 默认播放设备 ──WASAPI 回环──▶ 声道路由 (4/6/8 → FL FR SL SR FC)
+Windows 默认播放设备 ──WASAPI 回环──▶ 声道路由 (4/6/8 → FL FR SL SR FC · LFE 120 Hz 低通)
    ──▶ 增益斜坡 · 限幅 · 消咔哒 ──▶ 20 ms PCM 分包（帧号 + 电脑时钟）
    ──▶ WebSocket ──▶ 各设备浏览器：时钟对齐 · 共享缓冲 · 输出延迟补偿 ──▶ 喇叭
 ```
