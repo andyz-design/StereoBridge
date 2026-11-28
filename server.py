@@ -1,0 +1,985 @@
+"""StereoBridge 4.0: Windows system audio -> FL/FR phones + SL/SR rear tablet.
+
+Run with:  python server.py                real system audio (WASAPI loopback)
+Test:      python server.py --demo         stereo test tones (L=440 Hz, R=660 Hz) - rear stays silent
+           python server.py --demo4        four independent tones: FL 440, FR 660, SL 880, SR 1320 Hz
+           python server.py --probe        list audio devices and how many channels Windows exposes
+           python server.py --play-test    play a per-channel test through the Windows default output
+
+Receiver roles (chosen on each device's web page): FL, FR, SL, SR, REAR (= SL+SR stereo pair on one
+device, e.g. a tablet) and CONTROL (the 4.0 control panel).  Old clients that send "L"/"R" still work.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hmac
+import json
+import math
+import queue
+import re
+import secrets
+import socket
+import struct
+import threading
+import time
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+from aiohttp import WSMsgType, web
+
+import surround as sr
+from surround import ALL_INDEX, ALL_ROLES, ROLE_INDEX, ROLES
+
+RATE = sr.RATE
+CHUNK = 960                     # 20 ms at 48 kHz
+WEB_DIR = Path(__file__).parent / "web"
+SETTINGS_FILE = Path(__file__).parent / "stereobridge-settings.json"
+PIN_FILE = Path(__file__).parent / "stereobridge-pin.txt"
+
+
+def choose_pin(explicit: str | None, renew: bool, path: Path | None) -> str:
+    """Pairing code: --pin wins; otherwise reuse the saved one (so phones do not need a new code at
+    every restart); --new-pin or a missing/corrupt file makes a fresh random one and saves it."""
+    if explicit is not None:
+        if not re.fullmatch(r"\d{6}", explicit):
+            raise SystemExit("--pin must be exactly 6 digits, e.g. --pin 123456")
+        return explicit
+    if path is not None and not renew:
+        try:
+            saved = path.read_text("utf-8").strip()
+        except OSError:
+            saved = ""
+        if re.fullmatch(r"\d{6}", saved):
+            return saved
+    pin = f"{secrets.randbelow(1_000_000):06d}"
+    if path is not None:
+        try:
+            path.write_text(pin + "\n", "utf-8")
+        except OSError:
+            pass
+    return pin
+
+# Per-client send queue: 50 packets x 20 ms = 1 s of audio. The old 8 packets
+# (160 ms) were shorter than the phone's 450 ms buffer, so any Wi-Fi hiccup
+# longer than 160 ms dropped audio even though the phone had room to absorb it.
+QUEUE_PACKETS = 50
+
+# PIN brute-force protection: after MAX_PIN_FAILURES wrong pairing attempts from
+# one IP within PIN_WINDOW_S seconds, that IP is refused until the window passes.
+MAX_PIN_FAILURES = 5
+PIN_WINDOW_S = 60.0
+
+DELAY_MIN, DELAY_MAX = 220, 1200       # shared playback buffer, ms (same for every device)
+TRIM_LIMIT = 300                       # per-channel compensation, +/- ms
+GAIN_MAX = 1.5
+VALID_ROLES = ("FL", "FR", "FC", "SL", "SR", "REAR", "CONTROL")
+ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
+
+
+def pack_channels(stereo: np.ndarray, first_frame: int, first_ms: float):
+    """Packet: u32 frame index | f64 source-clock ms | mono int16 little-endian.
+
+    Kept for the two-phone stereo protocol and the Java example; the 4.0 path uses sr.pack_roles().
+    """
+    if stereo.ndim != 2 or stereo.shape[1] < 2:
+        raise ValueError("Expected frames x 2 stereo audio")
+    header = struct.pack("<Id", first_frame & 0xFFFFFFFF, first_ms)
+    l = (np.clip(stereo[:, 0], -1, 1) * 32767).astype("<i2")
+    r = (np.clip(stereo[:, 1], -1, 1) * 32767).astype("<i2")
+    return header + l.tobytes(), header + r.tobytes()
+
+
+def _num(v, lo: float, hi: float):
+    """Clamp an untrusted JSON number; None when it is not a finite number."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    if v != v or v in (float("inf"), float("-inf")):
+        return None
+    return max(lo, min(hi, float(v)))
+
+
+class Settings:
+    """Everything the control panel can change; persisted so it survives restarts."""
+
+    def __init__(self, path: Path | None = None):
+        self.path = path
+        self.delay_ms = 450
+        self.auto_buffer = True
+        self.gain = {r: 1.0 for r in ALL_ROLES}
+        self.mute = {r: False for r in ALL_ROLES}
+        self.trim = {r: 0 for r in ALL_ROLES}
+        self.master = 1.0              # master volume: multiplies all four channels, keeps their balance
+        self.master_mute = False
+        self.load()
+
+    def to_dict(self) -> dict:
+        return {"delay_ms": self.delay_ms, "auto_buffer": self.auto_buffer,
+                "gain": dict(self.gain), "mute": dict(self.mute), "trim": dict(self.trim),
+                "master": self.master, "master_mute": self.master_mute}
+
+    def load(self) -> None:
+        if not self.path or not self.path.exists():
+            return
+        try:
+            data = json.loads(self.path.read_text("utf-8"))
+        except (OSError, ValueError):
+            return
+        if isinstance(data, dict):
+            self.apply(data)
+
+    def save(self) -> None:
+        if not self.path:
+            return
+        try:
+            self.path.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), "utf-8")
+        except OSError:
+            pass
+
+    def apply(self, obj: dict) -> set[str]:
+        """Apply an untrusted update. Returns the changed groups: delay, auto, gain, mute, trim."""
+        changed: set[str] = set()
+        d = _num(obj.get("delay", obj.get("delay_ms")), DELAY_MIN, DELAY_MAX)
+        if d is not None and int(round(d)) != self.delay_ms:
+            self.delay_ms = int(round(d))
+            changed.add("delay")
+        a = obj.get("auto", obj.get("auto_buffer"))
+        if isinstance(a, bool) and a != self.auto_buffer:
+            self.auto_buffer = a
+            changed.add("auto")
+        gains = obj.get("gain")
+        if isinstance(gains, dict):
+            for ch, v in gains.items():
+                n = _num(v, 0.0, GAIN_MAX)
+                if ch in self.gain and n is not None and round(n, 3) != self.gain[ch]:
+                    self.gain[ch] = round(n, 3)
+                    changed.add("gain")
+        m = _num(obj.get("master"), 0.0, GAIN_MAX)
+        if m is not None and round(m, 3) != self.master:
+            self.master = round(m, 3)
+            changed.add("gain")
+        mm = obj.get("master_mute")
+        if isinstance(mm, bool) and mm != self.master_mute:
+            self.master_mute = mm
+            changed.add("mute")
+        trims = obj.get("trim")
+        if isinstance(trims, dict):
+            for ch, v in trims.items():
+                n = _num(v, -TRIM_LIMIT, TRIM_LIMIT)
+                if ch in self.trim and n is not None and int(round(n)) != self.trim[ch]:
+                    self.trim[ch] = int(round(n))
+                    changed.add("trim")
+        mutes = obj.get("mute")
+        if isinstance(mutes, dict):
+            for ch, v in mutes.items():
+                if ch in self.mute and isinstance(v, bool) and v != self.mute[ch]:
+                    self.mute[ch] = v
+                    changed.add("mute")
+        return changed
+
+
+@dataclass(eq=False)
+class Peer:
+    ws: web.WebSocketResponse
+    role: str
+    outgoing: asyncio.Queue
+    ident: int = 0
+    ip: str = ""
+    label: str = ""
+    sending: asyncio.Task | None = None
+    dropped: int = 0
+    glitches: int = 0
+    rtt: float | None = None
+    ahead: float | None = None
+    state: str = ""
+    last_stats: float = 0.0
+
+    @property
+    def is_control(self) -> bool:
+        return self.role == "CONTROL"
+
+    @property
+    def channels(self) -> int:
+        return 2 if self.role == "REAR" else 1
+
+
+@dataclass
+class Injection:
+    """A short signal mixed into one routed channel (test tones, calibration clicks)."""
+    col: int
+    start: int            # absolute frame index
+    samples: np.ndarray
+
+    @property
+    def end(self) -> int:
+        return self.start + len(self.samples)
+
+
+def _clean_label(text) -> str:
+    return "".join(c for c in str(text or "") if c.isprintable())[:40]
+
+
+class StereoBridge:
+    def __init__(self, pin: str, demo: bool, demo_kind: str = "stereo",
+                 settings_path: Path | None = None, renderer: sr.SpatialRenderer | None = None):
+        self.pin = pin
+        self.demo = demo
+        self.demo_kind = demo_kind
+        self.settings = Settings(settings_path)
+        self.renderer = renderer or sr.ChannelBedRenderer()
+        self.source = sr.SourceInfo(0, "pending", False, "正在初始化音频捕获…")
+        self.clients: set[Peer] = set()        # audio receivers (FL/FR/SL/SR/REAR)
+        self.controllers: set[Peer] = set()    # control panels
+        self.stop_flag = threading.Event()
+        self.loop: asyncio.AbstractEventLoop | None = None
+        self.capture_thread: threading.Thread | None = None
+        self.tasks: list[asyncio.Task] = []
+        self.error: str | None = None
+        self.frames_sent = 0
+        self.frame_cursor = 0
+        self.pin_failures: dict[str, deque[float]] = {}
+        self.next_id = 1
+        self.clock = sr.ClockMap()
+        self.inj_lock = threading.Lock()
+        self.injections: list[Injection] = []
+        self.levels = np.zeros(len(ALL_ROLES), dtype=np.float64)
+        self.fc_active = False         # a dedicated front-centre device is connected
+        self.gain_vec = np.ones(len(ALL_ROLES), dtype=np.float32)
+        self.refresh_gain_vec()
+        self.glitch_events: deque[tuple[float, int]] = deque()
+        self.last_raise = 0.0
+        self.auto_raises = 0
+        self.auto_note = ""
+        self.cal: dict = {"status": "idle", "message": "", "detail": None}
+        self.calibrating = False
+
+    # ------------------------------------------------------------------ PIN limiter
+    def pin_lockout(self, ip: str) -> float:
+        """Seconds until `ip` may try a PIN again; 0 means it may try now."""
+        fails = self.pin_failures.get(ip)
+        if not fails:
+            return 0.0
+        now = time.monotonic()
+        while fails and now - fails[0] > PIN_WINDOW_S:
+            fails.popleft()
+        if not fails:
+            del self.pin_failures[ip]
+            return 0.0
+        if len(fails) >= MAX_PIN_FAILURES:
+            return PIN_WINDOW_S - (now - fails[0])
+        return 0.0
+
+    def record_pin_failure(self, ip: str) -> None:
+        self.pin_failures.setdefault(ip, deque()).append(time.monotonic())
+
+    # ------------------------------------------------------------------ audio pipeline (capture thread)
+    def refresh_gain_vec(self) -> None:
+        s = self.settings
+        master = 0.0 if s.master_mute else s.master
+        self.gain_vec = np.array([0.0 if s.mute[r] else s.gain[r] * master for r in ALL_ROLES], dtype=np.float32)
+
+    def set_source(self, channels: int, note: str | None = None) -> None:
+        self.source = sr.classify(channels, note)
+        print(f"[AUDIO] Source: {self.source.layout} ({channels} ch), "
+              f"real surround: {'yes' if self.source.real_surround else 'NO'}", flush=True)
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(self.broadcast_config()))
+
+    def add_injection(self, col: int, start: int, samples: np.ndarray) -> None:
+        with self.inj_lock:
+            self.injections.append(Injection(col, start, samples))
+
+    def mix_injections(self, four: np.ndarray, first_frame: int) -> None:
+        end = first_frame + len(four)
+        with self.inj_lock:
+            if not self.injections:
+                return
+            self.injections = [i for i in self.injections if i.end > first_frame]
+            active = list(self.injections)
+        for inj in active:
+            lo, hi = max(inj.start, first_frame), min(inj.end, end)
+            if lo < hi:
+                four[lo - first_frame:hi - first_frame, inj.col] += inj.samples[lo - inj.start:hi - inj.start]
+
+    def push_samples(self, frames: np.ndarray, first_ms: float) -> None:
+        """frames: (n, source_channels) float audio straight from Windows (or the demo generator)."""
+        n = len(frames)
+        if not n:
+            return
+        split = self.fc_active                  # a dedicated FC device plays the real centre channel
+        bed = self.renderer.render(frames, self.source, split)               # FL FR SL SR
+        centre = self.renderer.center(frames) if split else np.zeros(n, dtype=np.float32)
+        four = np.concatenate([bed, centre[:, None]], axis=1) * self.gain_vec   # + FC; gain / mute per channel
+        first_frame = self.frame_cursor
+        self.mix_injections(four, first_frame)                                # tests + calibration clicks
+        np.maximum(self.levels, np.abs(four).max(axis=0), out=self.levels)
+        packets = sr.pack_roles(four, first_frame, first_ms)
+        self.clock.update(first_frame, first_ms)
+        self.frame_cursor += n
+        assert self.loop is not None
+        self.loop.call_soon_threadsafe(self.publish, packets)
+
+    def generator(self) -> None:
+        """Real-time simulated STEREO audio: L = 440 Hz, R = 660 Hz (rear channels have no signal)."""
+        self.set_source(2, "演示模式：普通立体声测试音（L=440 Hz，R=660 Hz）。后置声道没有信号，"
+                           "要测试四声道请用 --demo4。")
+        next_deadline = time.monotonic()
+        while not self.stop_flag.is_set():
+            n = np.arange(self.frame_cursor, self.frame_cursor + CHUNK, dtype=np.float64)
+            left = 0.18 * np.sin(2 * np.pi * 440 * n / RATE)
+            right = 0.18 * np.sin(2 * np.pi * 660 * n / RATE)
+            audio = np.column_stack((left, right)).astype(np.float32)
+            next_deadline += CHUNK / RATE
+            # This is the source clock for the first frame in the packet.
+            self.push_samples(audio, (next_deadline - CHUNK / RATE) * 1000)
+            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+
+    def generator4(self) -> None:
+        """Real-time simulated 4-channel audio: FL 440, FR 660, SL 880, SR 1320 Hz."""
+        self.set_source(4, "演示模式：四个独立测试音（FL 440 / FR 660 / SL 880 / SR 1320 Hz）。")
+        freqs = (440, 660, 880, 1320)
+        next_deadline = time.monotonic()
+        while not self.stop_flag.is_set():
+            n = np.arange(self.frame_cursor, self.frame_cursor + CHUNK, dtype=np.float64)
+            audio = np.column_stack([0.18 * np.sin(2 * np.pi * f * n / RATE) for f in freqs]).astype(np.float32)
+            next_deadline += CHUNK / RATE
+            self.push_samples(audio, (next_deadline - CHUNK / RATE) * 1000)
+            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+
+    def capture(self) -> None:
+        """Capture the Windows default speaker with WASAPI shared-mode loopback, all native channels."""
+        try:
+            import soundcard as sc
+            speaker, mic = find_loopback(sc)
+            native = native_channels(mic, speaker)
+            print(f"[AUDIO] Capturing system output: {speaker.name} ({native} channels)", flush=True)
+            ident = getattr(speaker, "id", None)
+            speaker_ch = getattr(speaker, "channels", None)
+
+            def default_changed() -> bool:
+                """True when the default output is another device, or the same device was
+                reconfigured to a different channel count (e.g. Quad -> Stereo)."""
+                try:
+                    cur = sc.default_speaker()
+                except Exception:
+                    return False
+                if cur is None:
+                    return False
+                if ident is not None and getattr(cur, "id", None) != ident:
+                    return True
+                ch = getattr(cur, "channels", None)
+                return isinstance(ch, int) and isinstance(speaker_ch, int) and ch != speaker_ch
+
+            attempts = [native] + ([2] if native != 2 else [])
+            last_exc: Exception | None = None
+            for count in attempts:
+                started = False
+                try:
+                    # Never ask WASAPI for MORE channels than the device really has: the audio
+                    # engine would up-mix stereo into fake surround.  We open exactly `native`.
+                    with mic.recorder(samplerate=RATE, channels=list(range(count)),
+                                      blocksize=CHUNK * 4) as recorder:
+                        started = True
+                        note = None
+                        if count != native:
+                            note = (f"设备有 {native} 个声道但无法以多声道打开，已退回普通立体声。"
+                                    "后置声道没有信号。")
+                        self.set_source(count, note)
+                        self.paced_loop(recorder, count, default_changed)
+                    return
+                except Exception as exc:
+                    if started:
+                        raise
+                    last_exc = exc
+                    print(f"[WARN] 无法以 {count} 声道打开回环捕获：{exc}", flush=True)
+            raise last_exc or RuntimeError("无法打开回环捕获")
+        except Exception as exc:
+            self.error = f"音频捕获失败：{exc}"
+            print(f"[ERROR] {self.error}", flush=True)
+            print("[TIP] 先执行 python server.py --demo4 验证设备连接。", flush=True)
+
+    def capture_forever(self) -> None:
+        """Keep the system-sound capture alive.
+
+        Windows invalidates a loopback stream whenever the output device changes: switching the
+        default device, turning spatial sound / Dolby Atmos on or off, a driver restart.  Without
+        this loop the capture would stop for good and every phone would show "waiting for audio"
+        until the server was restarted.  Here it is reopened automatically instead.
+        """
+        last = None
+        while not self.stop_flag.is_set():
+            self.error = None
+            self.capture()
+            if self.stop_flag.is_set():
+                break
+            reason = self.error or "默认播放设备已变化或音频设备被重置"
+            if reason != last:
+                print(f"[AUDIO] {reason}；正在自动重新连接系统声音…", flush=True)
+                last = reason
+            self.stop_flag.wait(self.RETRY_S)
+
+    RETRY_S = 2.0
+
+    def paced_loop(self, recorder, count: int, device_changed=None) -> None:
+        """Turn the recorder into a steady stream of exactly one 20 ms block per 20 ms.
+
+        WASAPI loopback delivers nothing while Windows is silent, so calling record() directly
+        would stall the stream: the frame-index/time relation the phones rely on would break, and
+        the test tones and calibration clicks (which are mixed into this stream) could never be
+        heard unless the PC happened to be playing something.  A reader thread collects what
+        Windows delivers; this loop emits one block per tick and uses silence when none arrived.
+        """
+        blocks: queue.Queue = queue.Queue(maxsize=64)
+        failure: list[BaseException] = []
+        quit_reader = threading.Event()
+
+        def reader() -> None:
+            try:
+                while not self.stop_flag.is_set() and not quit_reader.is_set():
+                    audio = recorder.record(numframes=CHUNK)
+                    if audio is None or len(audio) == 0:
+                        continue
+                    try:
+                        blocks.put_nowait(np.asarray(audio, dtype=np.float32))
+                    except queue.Full:
+                        pass                                  # consumer is far behind: drop
+            except BaseException as exc:                      # noqa: BLE001 - reported by the main loop
+                failure.append(exc)
+
+        thread = threading.Thread(target=reader, daemon=True, name="LoopbackReader")
+        thread.start()
+        silence = np.zeros((CHUNK, count), dtype=np.float32)
+
+        def next_block() -> np.ndarray:
+            try:
+                block = blocks.get_nowait()
+            except queue.Empty:
+                return silence
+            while blocks.qsize() > 4:                         # behind real time: drop oldest, bound latency
+                try:
+                    block = blocks.get_nowait()
+                except queue.Empty:
+                    break
+            return block
+
+        try:
+            first = blocks.get(timeout=1.0)                   # normally start with real audio
+            blocks.put_nowait(first)
+        except (queue.Empty, queue.Full):
+            pass
+        next_deadline = time.monotonic()
+        tick = 0
+        while not self.stop_flag.is_set():
+            if failure:
+                raise failure[0]
+            tick += 1
+            if device_changed is not None and tick % 50 == 0 and device_changed():
+                self.error = None
+                quit_reader.set()
+                thread.join(0.5)
+                return                                        # capture_forever() reopens the new default device
+            next_deadline += CHUNK / RATE
+            now = time.monotonic()
+            if now - next_deadline > 0.1:                     # we were stalled: do not burst to catch up
+                next_deadline = now
+            self.push_samples(next_block(), (next_deadline - CHUNK / RATE) * 1000)
+            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+        thread.join(0.5)
+
+    # ------------------------------------------------------------------ fan-out (asyncio thread)
+    def publish(self, packets: dict[str, bytes]) -> None:
+        """Runs on the asyncio thread. Never block the audio capture thread."""
+        self.frames_sent += 1
+        for peer in tuple(self.clients):
+            if peer.outgoing.full():
+                try:
+                    peer.outgoing.get_nowait()   # drop oldest audio, not newest
+                    peer.dropped += 1
+                except asyncio.QueueEmpty:
+                    pass
+            try:
+                peer.outgoing.put_nowait(packets[peer.role])
+            except asyncio.QueueFull:
+                peer.dropped += 1
+
+    async def sender(self, peer: Peer) -> None:
+        try:
+            while not peer.ws.closed:
+                pkt = await peer.outgoing.get()
+                await peer.ws.send_bytes(pkt)
+        except (asyncio.CancelledError, ConnectionResetError):
+            pass
+        except Exception as exc:
+            print(f"[WARN] Sender stopped: {exc}", flush=True)
+
+    async def tell(self, peer: Peer, obj: dict) -> None:
+        try:
+            await asyncio.wait_for(peer.ws.send_json(obj), 2.0)
+        except Exception:
+            pass
+
+    async def broadcast(self, peers, obj: dict) -> None:
+        peers = tuple(peers)
+        if peers:
+            await asyncio.gather(*(self.tell(p, obj) for p in peers))
+
+    def config_payload(self, snap: bool = False) -> dict:
+        s = self.settings
+        return {"type": "config", "delay": s.delay_ms, "auto": s.auto_buffer,
+                "trims": dict(s.trim), "snap": snap, "source": self.source.to_dict()}
+
+    async def broadcast_config(self, snap: bool = False) -> None:
+        await self.broadcast(tuple(self.clients) + tuple(self.controllers), self.config_payload(snap))
+
+    def state_payload(self) -> dict:
+        now = time.monotonic()
+        lv = self.levels.copy()
+        self.levels[:] = 0.0
+        devices = [{"id": p.ident, "role": p.role, "label": p.label, "ip": p.ip,
+                    "rtt": p.rtt, "ahead": p.ahead, "glitches": p.glitches, "state": p.state,
+                    "age": round(now - p.last_stats, 1) if p.last_stats else None}
+                   for p in sorted(self.clients, key=lambda p: p.ident)]
+        return {"type": "state", "source": self.source.to_dict(), "settings": self.settings.to_dict(),
+                "levels": {ch: round(float(lv[i]), 3) for i, ch in enumerate(ALL_ROLES)},
+                "devices": devices, "calibration": dict(self.cal), "demo": self.demo,
+                "auto": {"raises": self.auto_raises, "note": self.auto_note}}
+
+    # ------------------------------------------------------------------ websocket
+    async def handle_join(self, ws, request, obj: dict) -> Peer | None:
+        ip = request.remote or "?"
+        wait = self.pin_lockout(ip)
+        if wait > 0:
+            await ws.send_json({"type": "error", "message": f"尝试次数过多，请 {math.ceil(wait)} 秒后再试"})
+            await ws.close()
+            return None
+        # compare_digest raises TypeError for non-ASCII str, so compare bytes.
+        requested = str(obj.get("pin", "")).encode("utf-8")
+        raw_role = obj.get("role", obj.get("channel"))
+        role = ROLE_ALIASES.get(raw_role, raw_role) if isinstance(raw_role, str) else None
+        if not hmac.compare_digest(requested, self.pin.encode("utf-8")) or role not in VALID_ROLES:
+            self.record_pin_failure(ip)
+            await ws.send_json({"type": "error", "message": "配对码错误或声道无效"})
+            await ws.close()
+            return None
+        self.pin_failures.pop(ip, None)
+        peer = Peer(ws, role, asyncio.Queue(maxsize=QUEUE_PACKETS), ident=self.next_id, ip=ip,
+                    label=_clean_label(obj.get("device")))
+        self.next_id += 1
+        (self.controllers if peer.is_control else self.clients).add(peer)
+        self.fc_active = any(p.role == "FC" for p in self.clients)
+        await ws.send_json({"type": "hello", "v": 2, "rate": RATE, "role": role, "channel": role,
+                            "channels": peer.channels, "demo": self.demo, "config": self.config_payload()})
+        if peer.is_control:
+            await self.tell(peer, self.state_payload())
+        else:
+            peer.sending = asyncio.create_task(self.sender(peer))
+        print(f"[JOIN] {ip}: {role} ({peer.label or '?'}); devices={len(self.clients)} "
+              f"panels={len(self.controllers)}", flush=True)
+        return peer
+
+    def handle_stats(self, peer: Peer, obj: dict) -> None:
+        peer.rtt = _num(obj.get("rtt"), 0, 60000)
+        peer.ahead = _num(obj.get("ahead"), -60000, 60000)
+        peer.state = _clean_label(obj.get("state"))[:24]
+        g = _num(obj.get("glitches"), 0, 1e9)
+        if g is not None:
+            g = int(g)
+            if peer.last_stats and g > peer.glitches:       # first report only sets the baseline
+                self.glitch_events.append((time.monotonic(), g - peer.glitches))
+            peer.glitches = g
+        peer.last_stats = time.monotonic()
+
+    async def handle_set(self, obj: dict) -> None:
+        changed = self.settings.apply(obj)
+        if not changed:
+            return
+        self.settings.save()
+        self.refresh_gain_vec()
+        if changed & {"delay", "trim"}:
+            await self.broadcast_config()
+
+    async def handle_reset(self) -> None:
+        self.settings.apply({"gain": {r: 1.0 for r in ALL_ROLES}, "trim": {r: 0 for r in ALL_ROLES},
+                             "master": 1.0, "master_mute": False})
+        for r in ALL_ROLES:
+            self.settings.mute[r] = False
+        self.settings.save()
+        self.refresh_gain_vec()
+        await self.broadcast_config(snap=True)
+
+    def schedule_test(self, which: str) -> bool:
+        """Test tone(s) injected into the stream: one channel, or all four clockwise (ALL)."""
+        if which != "ALL" and which not in ALL_INDEX:
+            return False
+        order = (which,)
+        if which == "ALL":
+            order = ("FL", "FC", "FR", "SR", "SL") if self.fc_active else ("FL", "FR", "SR", "SL")
+        base = self.frame_cursor + int(0.25 * RATE)
+        burst = sr.tone(660, 0.8)
+        for k, ch in enumerate(order):
+            self.add_injection(ALL_INDEX[ch], base + int(k * 1.1 * RATE), burst)
+        return True
+
+    async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=8192)
+        await ws.prepare(request)
+        peer: Peer | None = None
+        try:
+            async for msg in ws:
+                if msg.type != WSMsgType.TEXT:
+                    continue
+                try:
+                    obj = json.loads(msg.data)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(obj, dict):
+                    continue
+                kind = obj.get("type")
+                if kind == "join" and peer is None:
+                    peer = await self.handle_join(ws, request, obj)
+                    if peer is None:
+                        break
+                elif peer is None:
+                    continue
+                elif kind == "sync":
+                    t1 = time.monotonic() * 1000
+                    await ws.send_json({"type": "sync", "id": obj.get("id"),
+                                        "t1": t1, "t2": time.monotonic() * 1000})
+                elif kind == "stats" and not peer.is_control:
+                    self.handle_stats(peer, obj)
+                elif kind == "set":
+                    await self.handle_set(obj)
+                elif kind == "test" and isinstance(obj.get("role"), str):
+                    self.schedule_test(obj["role"])
+                elif kind == "reset" and peer.is_control:
+                    await self.handle_reset()
+                elif kind == "calibrate" and peer.is_control:
+                    self.start_calibration()
+        finally:
+            if peer is not None:
+                self.clients.discard(peer)
+                self.controllers.discard(peer)
+                self.fc_active = any(p.role == "FC" for p in self.clients)
+                if peer.sending:
+                    peer.sending.cancel()
+                    await asyncio.gather(peer.sending, return_exceptions=True)
+                print(f"[LEAVE] {peer.ip}: {peer.role}", flush=True)
+        return ws
+
+    # ------------------------------------------------------------------ automatic buffer
+    async def auto_buffer_tick(self, now: float | None = None) -> bool:
+        """Raise the shared buffer when devices keep underrunning. Returns True if it changed.
+
+        The buffer is global (all devices share it), because every device must keep the same
+        delay for the channels to stay in sync.  It only ever goes up automatically; lower it
+        by hand in the control panel when the network is calm.
+        """
+        now = time.monotonic() if now is None else now
+        while self.glitch_events and now - self.glitch_events[0][0] > 5.0:
+            self.glitch_events.popleft()
+        recent = sum(n for _, n in self.glitch_events)
+        s = self.settings
+        if (s.auto_buffer and recent >= 3 and now - self.last_raise > 8.0 and s.delay_ms < DELAY_MAX):
+            s.delay_ms = min(DELAY_MAX, s.delay_ms + 50)
+            self.last_raise = now
+            self.auto_raises += 1
+            self.auto_note = f"检测到卡顿，已自动把共享缓冲提高到 {s.delay_ms} ms"
+            self.glitch_events.clear()
+            s.save()
+            await self.broadcast_config()
+            print(f"[AUTO] {self.auto_note}", flush=True)
+            return True
+        return False
+
+    async def auto_buffer_loop(self) -> None:
+        while True:
+            await asyncio.sleep(1.0)
+            await self.auto_buffer_tick()
+
+    async def state_loop(self) -> None:
+        while True:
+            await asyncio.sleep(0.25)
+            if self.controllers:
+                await self.broadcast(self.controllers, self.state_payload())
+
+    # ------------------------------------------------------------------ microphone calibration
+    def present_channels(self) -> list[str]:
+        roles = {p.role for p in self.clients}
+        return [ch for ch in ALL_ROLES if ch in roles or (ch in ("SL", "SR") and "REAR" in roles)]
+
+    def start_calibration(self) -> None:
+        if not self.calibrating and self.loop is not None:
+            self.tasks.append(self.loop.create_task(self.run_calibration()))
+
+    async def set_cal(self, status: str, message: str, detail=None) -> None:
+        self.cal = {"status": status, "message": message, "detail": detail}
+
+    def calibration_worker(self, present: list[str]):
+        """Record the laptop microphone while a click is played through each connected channel.
+
+        Returns (t0, start_frames, mono_signal).  t0 is the monotonic time of mic sample 0 (up to a
+        constant that is the same for every click and is removed by compute_trims).
+        """
+        import soundcard as sc
+        mic = sc.default_microphone()
+        if mic is None:
+            raise RuntimeError("找不到电脑麦克风。请在 Windows 隐私设置里允许桌面应用使用麦克风。")
+        lead, gap = 0.8, 1.2
+        total = int((lead + gap * len(present) + 1.2) * RATE)
+        click = sr.calibration_click()
+        with mic.recorder(samplerate=RATE) as rec:
+            t0 = time.monotonic()
+            base = self.frame_cursor + int(lead * RATE)
+            starts = []
+            for k, ch in enumerate(present):
+                start = base + int(k * gap * RATE)
+                self.add_injection(ALL_INDEX[ch], start, click)
+                starts.append(start)
+            data = rec.record(numframes=total)
+        data = np.asarray(data, dtype=np.float64)
+        return t0, starts, (data.mean(axis=1) if data.ndim == 2 else data)
+
+    async def run_calibration(self) -> None:
+        if self.calibrating:
+            return
+        self.calibrating = True
+        try:
+            present = self.present_channels()
+            if not present:
+                await self.set_cal("error", "没有已连接的播放设备。请先让手机/平板连接。")
+                return
+            await self.set_cal("running", "校准中：请保持安静，约 10 秒。电脑麦克风需要能听到每个设备发出的“滴”声。")
+            delay_ms = self.settings.delay_ms
+            trims_before = dict(self.settings.trim)
+            t0, starts, mic = await asyncio.to_thread(self.calibration_worker, present)
+            expected = {}
+            for ch, start in zip(present, starts):
+                ms = self.clock.ms_at(start)
+                if ms is not None:
+                    # Nominal time WITHOUT the per-channel trims: the measured residual then contains
+                    # (current trim + real hardware latency), so compute_trims lands on the same answer
+                    # every time instead of piling a new correction onto the old one.
+                    expected[ch] = ms / 1000.0 + delay_ms / 1000.0
+            residuals, missing = sr.measure_residuals(mic, RATE, t0, expected)
+            if len(residuals) < 2:
+                found = "只听到 1 个声道" if residuals else "没有听到任何测试声"
+                await self.set_cal("error", f"{found}，无法对齐。请把电脑（麦克风）放在听音位置附近、"
+                                            "调大各设备音量并保持安静后重试。",
+                                   {"missing": missing})
+                return
+            new_trims = sr.compute_trims(trims_before, residuals, TRIM_LIMIT)
+            mean = sum(residuals.values()) / len(residuals)
+            offsets = {ch: round((r - mean) * 1000, 1) for ch, r in residuals.items()}
+            self.settings.apply({"trim": new_trims})
+            self.settings.save()
+            await self.broadcast_config(snap=True)
+            msg = "校准完成：各声道已按实测延迟对齐。"
+            if missing:
+                msg += f" 未检测到：{'、'.join(missing)}（保持原补偿）。"
+            await self.set_cal("done", msg, {"offsets_ms": offsets, "trim": new_trims, "missing": missing})
+        except Exception as exc:
+            await self.set_cal("error", f"校准失败：{exc}")
+        finally:
+            self.calibrating = False
+
+    # ------------------------------------------------------------------ http
+    async def homepage(self, request: web.Request) -> web.FileResponse:
+        # no-store: after editing web/index.html a phone refresh always gets the new page.
+        return web.FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-store"})
+
+    async def health(self, request: web.Request) -> web.Response:
+        return web.json_response({"ok": self.error is None, "mode": "demo" if self.demo else "wasapi",
+                                  "audio_error": self.error, "clients": len(self.clients),
+                                  "control_panels": len(self.controllers),
+                                  "packets_captured": self.frames_sent, "sample_rate": RATE,
+                                  "source": self.source.to_dict(),
+                                  "renderer": self.renderer.describe()})
+
+    async def startup(self, app: web.Application) -> None:
+        self.loop = asyncio.get_running_loop()
+        target = self.capture_forever
+        if self.demo:
+            target = self.generator4 if self.demo_kind == "quad" else self.generator
+        self.capture_thread = threading.Thread(target=target, daemon=True, name="AudioCapture")
+        self.capture_thread.start()
+        self.tasks += [asyncio.create_task(self.auto_buffer_loop()), asyncio.create_task(self.state_loop())]
+
+    async def cleanup(self, app: web.Application) -> None:
+        self.stop_flag.set()
+        for t in self.tasks:
+            t.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        for peer in tuple(self.clients) + tuple(self.controllers):
+            await peer.ws.close()
+        if self.capture_thread:
+            await asyncio.to_thread(self.capture_thread.join, 1.5)
+
+    def make_app(self) -> web.Application:
+        app = web.Application()
+        app.router.add_get("/", self.homepage)
+        app.router.add_get("/health", self.health)
+        app.router.add_get("/ws", self.handle_ws)
+        app.on_startup.append(self.startup)
+        app.on_cleanup.append(self.cleanup)
+        return app
+
+
+# ---------------------------------------------------------------------------- Windows helpers
+def find_loopback(sc):
+    speaker = sc.default_speaker()
+    if speaker is None:
+        raise RuntimeError("Windows 没有默认播放设备。请先选择默认扬声器。")
+    try:
+        mic = sc.get_microphone(speaker.id, include_loopback=True)
+    except Exception:
+        mic = None
+    if mic is None or not mic.isloopback:
+        loopbacks = [m for m in sc.all_microphones(include_loopback=True) if m.isloopback]
+        mic = next((m for m in loopbacks if m.name == speaker.name), None)
+    if mic is None:
+        raise RuntimeError(f"找不到回环录音设备：{speaker.name}")
+    return speaker, mic
+
+
+def native_channels(mic, speaker) -> int:
+    """How many channels Windows really mixes for the default output (its shared-mode format)."""
+    for dev in (mic, speaker):
+        ch = getattr(dev, "channels", None)
+        if isinstance(ch, int) and ch > 0:
+            return ch
+        if isinstance(ch, (list, tuple)) and ch:
+            return len(ch)
+    return 2
+
+
+def probe() -> int:
+    """Print every audio device and its channel count, and say whether real 4.0+ is available."""
+    import soundcard as sc
+    default = sc.default_speaker()
+    print("\n=== 播放设备（扬声器）===")
+    for s in sc.all_speakers():
+        mark = "  <== 默认" if default is not None and s.id == default.id else ""
+        print(f"  {s.name}  | {getattr(s, 'channels', '?')} 声道{mark}")
+    print("\n=== 回环捕获设备 ===")
+    for m in sc.all_microphones(include_loopback=True):
+        if m.isloopback:
+            print(f"  {m.name}  | {getattr(m, 'channels', '?')} 声道")
+    mic_default = sc.default_microphone()
+    print("\n=== 麦克风（用于自动校准）===")
+    print(f"  {mic_default.name if mic_default else '没有找到默认麦克风'}")
+    print()
+    if default is None:
+        print("[结果] 没有默认播放设备。")
+        return 1
+    n = native_channels(default, default)
+    info = sr.classify(n)
+    if info.real_surround:
+        print(f"[结果] 默认播放设备「{default.name}」是 {n} 声道（{info.layout}）：可以提取真实的后置声道。")
+        print("       运行 测试环绕声-Windows.bat 听一遍每个声道，再运行 启动-Windows.bat。")
+    else:
+        print(f"[结果] 默认播放设备「{default.name}」当前只有 {n} 声道：只能得到普通立体声。")
+        print("       后置声道不会有声音，程序不会伪造环绕声。可以这样处理：")
+        print("       1) 声音设置 → 播放 → 选中设备 → 配置扬声器，选 4.0（四声道）/5.1/7.1；")
+        print("          或 属性 → 高级 里把格式改为多声道（部分声卡不提供此选项）；")
+        print("       2) 笔记本自带的扬声器通常只有立体声，可改用支持多声道的虚拟声卡作为默认播放设备，")
+        print("          并在其设置里选择 4/6/8 声道（是否可行取决于虚拟声卡驱动）；")
+        print("       3) 播放器/游戏里把音频输出设为 4.0/5.1/7.1，而不是“立体声”。")
+    return 0
+
+
+def play_test() -> int:
+    """Play one tone per REAL channel through the Windows default output (each ~1 s, twice)."""
+    import soundcard as sc
+    speaker = sc.default_speaker()
+    if speaker is None:
+        print("[ERROR] Windows 没有默认播放设备。")
+        return 1
+    n = native_channels(speaker, speaker)
+    layout = sr.WINDOWS_LAYOUTS.get(n) or (("FL", "FR") if n == 2 else tuple(f"CH{i + 1}" for i in range(n)))
+    print(f"默认播放设备：{speaker.name}，{n} 声道")
+    if n < 4:
+        print("[提示] 只有普通立体声：没有后置声道可测试。请先在 Windows 里配置 4.0/5.1/7.1。")
+    print("请先在另一个窗口运行 启动-Windows.bat（或带 --host 的版本），再在手机/平板上点“开始接收并播放”。")
+    print("每个声道会依次响约 1 秒，音高不同；FL=前左，FR=前右，BL/BR（或 SL/SR）=后左/后右。\n")
+    freqs = (440, 554, 660, 740, 880, 990, 1100, 1320)
+    silence = np.zeros((int(0.4 * RATE), n), dtype=np.float32)
+    with speaker.player(samplerate=RATE, channels=n) as player:
+        for _ in range(2):
+            for i, name in enumerate(layout):
+                data = np.zeros((int(1.0 * RATE), n), dtype=np.float32)
+                data[:, i] = sr.tone(freqs[i % len(freqs)], 1.0, 0.3)
+                print(f"  → {name}  ({freqs[i % len(freqs)]} Hz)", flush=True)
+                player.play(data)
+                player.play(silence)
+    return 0
+
+
+def private_ips():
+    addresses = set()
+    try:
+        for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = item[4][0]
+            if not ip.startswith("127."):
+                addresses.add(ip)
+    except OSError:
+        pass
+    return sorted(addresses)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="StereoBridge 4.0 multi-device surround server")
+    parser.add_argument("--demo", action="store_true", help="Stereo test tones: L=440 Hz / R=660 Hz")
+    parser.add_argument("--demo4", action="store_true",
+                        help="Four independent test tones: FL 440, FR 660, SL 880, SR 1320 Hz")
+    parser.add_argument("--probe", action="store_true", help="List audio devices / channel counts and exit")
+    parser.add_argument("--play-test", action="store_true",
+                        help="Play a per-channel test through the Windows default output and exit")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default="0.0.0.0", help="Listen on all interfaces by default")
+    parser.add_argument("--no-center-mix", action="store_true",
+                        help="5.1/7.1: do not fold the centre channel into FL/FR")
+    parser.add_argument("--lfe-mix", action="store_true", help="5.1/7.1: fold LFE into FL/FR (off by default)")
+    parser.add_argument("--no-side-fold", action="store_true",
+                        help="7.1: do not fold the side channels into SL/SR (use rear channels only)")
+    parser.add_argument("--no-persist", action="store_true",
+                        help="Do not load/save stereobridge-settings.json and stereobridge-pin.txt")
+    parser.add_argument("--pin", help="Use this 6-digit pairing code (not saved)")
+    parser.add_argument("--new-pin", action="store_true",
+                        help="Make a new random pairing code instead of reusing the saved one")
+    args = parser.parse_args()
+    if args.probe:
+        raise SystemExit(probe())
+    if args.play_test:
+        raise SystemExit(play_test())
+    demo = args.demo or args.demo4
+    pin = choose_pin(args.pin, args.new_pin, None if args.no_persist else PIN_FILE)
+    renderer = sr.ChannelBedRenderer(center_mix=not args.no_center_mix, lfe_mix=args.lfe_mix,
+                                     fold_side=not args.no_side_fold)
+    bridge = StereoBridge(pin, demo, "quad" if args.demo4 else "stereo",
+                          None if args.no_persist else SETTINGS_FILE, renderer)
+    print("\n========== StereoBridge 4.0 ==========")
+    print(f"Pairing PIN: {pin}   (kept between restarts; --new-pin makes a new one)")
+    if args.host in ("127.0.0.1", "localhost"):
+        print(f"PC: http://{args.host}:{args.port}")
+        print("Listening on this PC only. For phones, specify a trusted interface with --host.")
+    elif args.host == "0.0.0.0":
+        print(f"PC: http://127.0.0.1:{args.port}")
+        for ip in private_ips():
+            print(f"Phone: http://{ip}:{args.port}")
+    else:
+        # Bound to one interface only: 127.0.0.1 would NOT work, the PC's browser must use this address too.
+        print(f"PC and phones: http://{args.host}:{args.port}")
+    if args.demo4:
+        print("Demo audio mode: 4 independent test tones (FL 440 / FR 660 / SL 880 / SR 1320 Hz)")
+    elif args.demo:
+        print("Demo audio mode: stereo test tones (rear channels silent)")
+    else:
+        print("Windows system-output capture mode (all native channels; stereo is never faked into 4.0)")
+    print("Keep this window open. Ctrl+C to stop.\n", flush=True)
+    web.run_app(bridge.make_app(), host=args.host, port=args.port, print=None)
+
+
+if __name__ == "__main__":
+    main()

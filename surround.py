@@ -1,0 +1,332 @@
+"""StereoBridge 4.0 core: channel routing, packing, clock mapping and calibration math.
+
+Everything here is pure NumPy (no Windows, no network), so it can be unit-tested anywhere.
+
+Roles / logical output channels
+-------------------------------
+FL, FR  front left / front right     (e.g. iPhone, Android phone)
+SL, SR  surround (rear) left / right (e.g. one tablet playing both, role "REAR")
+
+What counts as "real" surround
+------------------------------
+Only channels that Windows itself delivers.  A 4-channel (quadraphonic), 6-channel (5.1) or
+8-channel (7.1) loopback is real.  A plain stereo loopback is NOT: the rear channels stay
+silent and the UI says so.  Nothing in this module derives rear channels from L-R,
+phase tricks or reverb.
+"""
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass
+
+import numpy as np
+
+RATE = 48_000
+ROLES = ("FL", "FR", "SL", "SR")                 # column order of the routed 4-channel block
+ROLE_INDEX = {name: i for i, name in enumerate(ROLES)}
+CENTER = "FC"                                    # optional 5th output: the real front-centre channel
+ALL_ROLES = ROLES + (CENTER,)                    # column order of the routed 5-column block
+ALL_INDEX = {name: i for i, name in enumerate(ALL_ROLES)}
+SQRT_HALF = 0.70710678                           # -3 dB, the standard downmix coefficient
+
+# Windows interleaves WASAPI channels in ascending speaker-mask-bit order.
+WINDOWS_LAYOUTS = {
+    4: ("FL", "FR", "BL", "BR"),                                   # Quadraphonic
+    6: ("FL", "FR", "FC", "LFE", "BL", "BR"),                      # 5.1 (back or side surrounds)
+    8: ("FL", "FR", "FC", "LFE", "BL", "BR", "SL", "SR"),          # 7.1
+}
+
+
+# --------------------------------------------------------------------------------------
+# Source description
+# --------------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SourceInfo:
+    channels: int
+    layout: str          # mono | stereo | quad | 5.1 | 7.1 | unsupported
+    real_surround: bool  # True only for 4 / 6 / 8 channel input from Windows
+    note: str
+
+    def to_dict(self) -> dict:
+        return {
+            "channels": self.channels,
+            "layout": self.layout,
+            "real_surround": self.real_surround,
+            "note": self.note,
+            # Always spelled out, so the UI can never mislabel a plain 4.0 bed as Dolby Atmos.
+            "format": "PCM 声道型 4.0",
+            "atmos": False,
+        }
+
+
+_STEREO_NOTE = ("电脑当前输出的只是普通立体声，没有真实的后置声道：前左/前右正常播放，"
+                "后左/后右不会有声音（这里不会用 L-R 之类的算法伪造环绕声）。"
+                "请在 Windows「声音 → 播放设备 → 配置扬声器」选择 4.0（四声道）/5.1/7.1，"
+                "并让游戏或播放器输出多声道。")
+
+
+def classify(channels: int, note: str | None = None) -> SourceInfo:
+    if channels == 4:
+        return SourceInfo(4, "quad", True, note or "Windows 提供真实 4.0（四声道）输入。")
+    if channels == 6:
+        return SourceInfo(6, "5.1", True, note or "Windows 提供真实 5.1 输入，已提取环绕声道作为 SL/SR。")
+    if channels == 8:
+        return SourceInfo(8, "7.1", True, note or "Windows 提供真实 7.1 输入，已提取后置/侧环绕作为 SL/SR。")
+    if channels == 2:
+        return SourceInfo(2, "stereo", False, note or _STEREO_NOTE)
+    if channels == 1:
+        return SourceInfo(1, "mono", False, note or "电脑输出是单声道，没有后置声道。")
+    return SourceInfo(channels, "unsupported", False,
+                      note or f"不支持的 {channels} 声道布局，只使用前两个声道作为 FL/FR，后置无声。")
+
+
+# --------------------------------------------------------------------------------------
+# Routing:  N captured channels  ->  FL, FR, SL, SR
+# --------------------------------------------------------------------------------------
+def mixing_matrix(channels: int, *, center_mix: bool = True, lfe_mix: bool = False,
+                  fold_side: bool = True, normalize: bool = True) -> np.ndarray:
+    """Return a (channels x 4) matrix; routed = frames @ matrix.
+
+    * 4 ch (FL FR BL BR): straight copy.
+    * 6 ch (FL FR FC LFE BL BR): BL/BR -> SL/SR directly.  The centre is folded into FL/FR at
+      -3 dB (otherwise movie dialogue would vanish in a 4.0 system); LFE is dropped by default
+      (phones cannot reproduce it).
+    * 8 ch (... BL BR SL SR): BL/BR -> SL/SR directly, the side channels are folded in at -3 dB.
+    * Everything is scaled together when a row would exceed full scale, so the balance between
+      the four outputs is never changed.
+    """
+    m = np.zeros((channels, 4), dtype=np.float64)
+    if channels == 1:
+        m[0, 0] = m[0, 1] = 1.0                      # mono -> both fronts, rear stays silent
+    elif channels == 2:
+        m[0, 0] = 1.0
+        m[1, 1] = 1.0                                # rear stays silent: NOT synthesised
+    elif channels == 4:
+        for i in range(4):
+            m[i, i] = 1.0
+    elif channels in (6, 8):
+        m[0, 0] = 1.0
+        m[1, 1] = 1.0
+        if center_mix:
+            m[2, 0] = m[2, 1] = SQRT_HALF
+        if lfe_mix:
+            m[3, 0] = m[3, 1] = SQRT_HALF
+        m[4, 2] = 1.0
+        m[5, 3] = 1.0
+        if channels == 8 and fold_side:
+            m[6, 2] = SQRT_HALF
+            m[7, 3] = SQRT_HALF
+    elif channels > 2:
+        m[0, 0] = 1.0
+        m[1, 1] = 1.0
+    if normalize:
+        norm = float(np.abs(m).sum(axis=0).max())
+        if norm > 1.0:
+            m /= norm
+    return m
+
+
+def route(frames: np.ndarray, matrix: np.ndarray) -> np.ndarray:
+    """frames: (n, channels) float -> (n, 4) float32 in ROLES order."""
+    if frames.ndim != 2 or frames.shape[1] != matrix.shape[0]:
+        raise ValueError(f"expected frames x {matrix.shape[0]}, got {frames.shape}")
+    return (frames @ matrix).astype(np.float32)
+
+
+def center_channel(frames: np.ndarray) -> np.ndarray:
+    """The real front-centre channel of a 5.1 / 7.1 capture (column 2); silence for every other layout.
+
+    Nothing is synthesised: with a stereo or quad source there is no centre, so the FC device is silent
+    (it is NOT fed from L+R)."""
+    if frames.ndim == 2 and frames.shape[1] in (6, 8):
+        return frames[:, 2].astype(np.float32)
+    return np.zeros(len(frames), dtype=np.float32)
+
+
+# --------------------------------------------------------------------------------------
+# Extension point for future spatial formats (Dolby Atmos etc.)
+# --------------------------------------------------------------------------------------
+class SpatialRenderer:
+    """Turns captured audio into the four routed channels.
+
+    A future renderer for object-based audio (for example Dolby Atmos) can subclass this and be
+    passed to StereoBridge.  Nothing here decodes Atmos: Windows loopback only exposes the
+    already-rendered speaker bed, and Atmos decoding/rendering needs licensed components.
+    Therefore `is_dolby_atmos` is False for every renderer in this file and the UI shows
+    "PCM 声道型 4.0".
+    """
+    name = "base"
+    is_dolby_atmos = False
+
+    def render(self, frames: np.ndarray, source: SourceInfo,
+               split_center: bool = False) -> np.ndarray:  # pragma: no cover
+        raise NotImplementedError
+
+    def center(self, frames: np.ndarray) -> np.ndarray:
+        """Front-centre channel for a dedicated FC device (silence when the source has none)."""
+        return center_channel(frames)
+
+    def describe(self) -> dict:
+        return {"renderer": self.name, "dolby_atmos": self.is_dolby_atmos}
+
+
+class ChannelBedRenderer(SpatialRenderer):
+    """Plain channel-bed 4.0 renderer: real Windows channels in, FL/FR/SL/SR out."""
+    name = "channel-bed-4.0"
+
+    def __init__(self, **mix_options):
+        self.mix_options = mix_options
+        self._cache: dict[tuple[int, bool], np.ndarray] = {}
+
+    def matrix(self, channels: int, split_center: bool = False) -> np.ndarray:
+        """split_center=True: a dedicated FC device plays the centre, so it is NOT folded into FL/FR."""
+        key = (channels, split_center)
+        if key not in self._cache:
+            opts = dict(self.mix_options)
+            if split_center:
+                opts["center_mix"] = False
+            self._cache[key] = mixing_matrix(channels, **opts)
+        return self._cache[key]
+
+    def render(self, frames: np.ndarray, source: SourceInfo, split_center: bool = False) -> np.ndarray:
+        return route(frames, self.matrix(frames.shape[1], split_center))
+
+
+# --------------------------------------------------------------------------------------
+# Packing
+# --------------------------------------------------------------------------------------
+def pack_roles(four: np.ndarray, first_frame: int, first_ms: float) -> dict[str, bytes]:
+    """One packet per receiver role.
+
+    Header (12 bytes, little endian): u32 frame index | f64 source-clock ms.
+    FL/FR/SL/SR (and FC, when the block has a 5th column) packets carry mono int16.  "REAR" carries
+    interleaved int16 [SL0 SR0 SL1 SR1 ...] so one tablet can play both rear channels as a real stereo pair.
+    """
+    header = struct.pack("<Id", first_frame & 0xFFFFFFFF, first_ms)
+    pcm = (np.clip(four, -1.0, 1.0) * 32767).astype("<i2")
+    out = {name: header + pcm[:, i].tobytes() for name, i in ALL_INDEX.items() if i < pcm.shape[1]}
+    rear = np.empty(pcm.shape[0] * 2, dtype="<i2")
+    rear[0::2] = pcm[:, ROLE_INDEX["SL"]]
+    rear[1::2] = pcm[:, ROLE_INDEX["SR"]]
+    out["REAR"] = header + rear.tobytes()
+    return out
+
+
+# --------------------------------------------------------------------------------------
+# Source clock:  frame index  ->  server time (ms)
+# --------------------------------------------------------------------------------------
+class ClockMap:
+    """Smoothed mapping from absolute frame index to the server's monotonic clock.
+
+    Individual capture timestamps jitter by a few ms (the OS hands over audio in chunks);
+    an exponential average of (ms - frame/rate) removes that jitter.
+    """
+
+    def __init__(self, alpha: float = 0.02, rate: int = RATE):
+        self.alpha = alpha
+        self.rate = rate
+        self.offset: float | None = None
+
+    def update(self, frame: int, ms: float) -> None:
+        o = ms - frame * 1000.0 / self.rate
+        if self.offset is None or abs(o - self.offset) > 50.0:   # first sample, or a real jump: restart
+            self.offset = o
+        else:
+            self.offset += (o - self.offset) * self.alpha
+
+    def ms_at(self, frame: int) -> float | None:
+        return None if self.offset is None else self.offset + frame * 1000.0 / self.rate
+
+
+# --------------------------------------------------------------------------------------
+# Test signals
+# --------------------------------------------------------------------------------------
+def tone(freq: float, seconds: float, amp: float = 0.25, rate: int = RATE) -> np.ndarray:
+    n = int(seconds * rate)
+    t = np.arange(n) / rate
+    sig = amp * np.sin(2 * np.pi * freq * t)
+    ramp = min(int(0.01 * rate), n // 2)
+    if ramp:
+        env = np.ones(n)
+        env[:ramp] = np.linspace(0, 1, ramp)
+        env[-ramp:] = np.linspace(1, 0, ramp)
+        sig *= env
+    return sig.astype(np.float32)
+
+
+def calibration_click(rate: int = RATE, amp: float = 0.6) -> np.ndarray:
+    """40 ms Hann-windowed chirp 1.5 -> 6 kHz: sharp correlation peak, audible on phone speakers."""
+    dur = 0.040
+    n = int(dur * rate)
+    t = np.arange(n) / rate
+    f0, f1 = 1500.0, 6000.0
+    phase = 2 * np.pi * (f0 * t + (f1 - f0) * t * t / (2 * dur))
+    return (amp * np.sin(phase) * np.hanning(n)).astype(np.float32)
+
+
+# --------------------------------------------------------------------------------------
+# Calibration math
+# --------------------------------------------------------------------------------------
+def find_click(mic: np.ndarray, click: np.ndarray, start: int, end: int,
+               min_score: float = 8.0) -> tuple[int, float] | None:
+    """Locate `click` inside mic[start:end] by cross-correlation.
+
+    Returns (sample index of the click start in `mic`, score) or None when no clear peak
+    (score = correlation peak / RMS of the correlation).
+    """
+    start = max(0, int(start))
+    end = min(len(mic), int(end))
+    seg = np.asarray(mic[start:end], dtype=np.float64)
+    if len(seg) <= len(click):
+        return None
+    size = 1 << int(np.ceil(np.log2(len(seg) + len(click))))
+    corr = np.fft.irfft(np.fft.rfft(seg, size) * np.conj(np.fft.rfft(click.astype(np.float64), size)), size)
+    valid = np.abs(corr[: len(seg) - len(click) + 1])
+    peak_at = int(np.argmax(valid))
+    rms = float(np.sqrt(np.mean(valid ** 2))) + 1e-12
+    score = float(valid[peak_at]) / rms
+    if score < min_score:
+        return None
+    return start + peak_at, score
+
+
+def measure_residuals(mic: np.ndarray, rate: int, t0: float, expected_s: dict[str, float],
+                      click: np.ndarray | None = None) -> tuple[dict[str, float], list[str]]:
+    """expected_s: channel -> time (server monotonic seconds) at which the click should be heard.
+
+    Returns ({channel: residual seconds}, [channels not detected]).  The residual is how much
+    LATER than the nominal time the click arrived (nominal = without any per-channel trim, so the
+    residual already contains the trim currently applied).  A constant added by the microphone path
+    is common to all channels and is removed by `compute_trims`.
+    """
+    click = calibration_click(rate) if click is None else click
+    residuals: dict[str, float] = {}
+    missing: list[str] = []
+    for ch, exp in expected_s.items():
+        centre = (exp - t0) * rate
+        hit = find_click(mic, click, centre - 0.25 * rate, centre + 0.85 * rate)
+        if hit is None:
+            missing.append(ch)
+        else:
+            residuals[ch] = hit[0] / rate + t0 - exp
+    return residuals, missing
+
+
+def compute_trims(current_ms: dict[str, float], residual_s: dict[str, float],
+                  limit_ms: float = 300.0) -> dict[str, int]:
+    """New per-channel trims (ms, integer) that align every measured channel to the group mean.
+
+    A channel that played later than average gets a smaller effective delay (plays earlier).
+    Channels that were not measured keep their current trim.
+    """
+    if not residual_s:
+        return {k: int(round(v)) for k, v in current_ms.items()}
+    mean = sum(residual_s.values()) / len(residual_s)
+    out = {}
+    for ch, cur in current_ms.items():
+        if ch in residual_s:
+            new = cur - (residual_s[ch] - mean) * 1000.0
+        else:
+            new = cur
+        out[ch] = int(round(max(-limit_ms, min(limit_ms, new))))
+    return out

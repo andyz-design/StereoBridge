@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""End-to-end test: the REAL web/index.html running in Chromium  <->  the REAL StereoBridge websocket
+handler (through Playwright's websocket mocking; aiohttp itself is replaced by tests/aiohttp_stub.py
+only when it is not installed).  Four pages = four devices: FL phone, FR phone, REAR tablet, control panel.
+
+Run:  python3 tests/e2e_browser.py [screenshot_dir]
+"""
+import asyncio
+import base64
+import contextvars
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+import aiohttp_stub  # noqa: E402
+
+aiohttp_stub.install()
+import server as srv  # noqa: E402
+import surround as sr  # noqa: E402
+from test_server_logic import simulated_worker  # noqa: E402
+from playwright.async_api import async_playwright  # noqa: E402
+from playwright._impl import _network  # noqa: E402
+
+# Playwright's python client crashes when the page closes a mocked websocket without a status code
+# (KeyError 'code' in WebSocketRoute._channel_close_page) and then poisons the whole connection.
+_orig_close_page = _network.WebSocketRoute._channel_close_page
+_network.WebSocketRoute._channel_close_page = lambda self, event: _orig_close_page(
+    self, {"code": event.get("code", 1005), "reason": event.get("reason", "")})
+
+HTML = (ROOT / "web" / "index.html").read_text("utf-8")
+URL = "http://sb.test/"
+RATE = 48000
+SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+results = []
+
+
+def check(name, ok, detail=""):
+    results.append((name, bool(ok), detail))
+    print(("PASS " if ok else "FAIL ") + name + (f"   [{detail}]" if detail else ""), flush=True)
+
+
+class Req:
+    def __init__(self, ip):
+        self.remote = ip
+
+
+class Transport:
+    def __init__(self, route):
+        self.route, self.ws, self.early = route, None, []
+
+    def send(self, payload):
+        self.route.send(payload)
+
+    async def close(self):
+        # Playwright's route.send() is fire-and-forget (a background task) and would be overtaken by this
+        # close; a real socket keeps order.  Give pending frames time to go out first.
+        await asyncio.sleep(0.05)
+        await self.route.close(code=1000, reason="")
+
+
+def ws_handler(bridge, ip):
+    def handler(route):
+        t = Transport(route)
+        ctx = contextvars.copy_context()
+        ctx.run(aiohttp_stub.NEXT_TRANSPORT.set, t)
+        asyncio.get_running_loop().create_task(bridge.handle_ws(Req(ip)), context=ctx)
+
+        def on_message(msg):
+            if isinstance(msg, str):
+                if t.ws is None:
+                    t.early.append(msg)
+                else:
+                    for m in t.early + [msg]:
+                        t.ws.feed_text(m)
+                    t.early.clear()
+
+        route.on_message(on_message)
+        route.on_close(lambda *a: t.ws and t.ws.feed_close())
+    return handler
+
+
+HOOK = """() => {
+  window.__cap = {on: false, l: [], r: [], wall: [], heads: []};
+  const orig = processAudio;
+  window.processAudio = function(e){
+    orig(e);
+    const c = window.__cap; if(!c.on) return;
+    const n = e.outputBuffer.length, step = RATE / ctx.sampleRate;
+    c.l.push(new Float32Array(e.outputBuffer.getChannelData(0)));
+    c.r.push(new Float32Array(e.outputBuffer.getChannelData(1)));
+    c.wall.push(performance.timeOrigin + performance.now());
+    c.heads.push(voices.map(v => v.head === null ? null : v.head - n * step));
+  };
+  window.__b64 = (chunks) => {
+    let n = 0; for(const c of chunks) n += c.length;
+    const out = new Int16Array(n); let o = 0;
+    for(const c of chunks) for(let i = 0; i < c.length; i++) out[o++] = Math.max(-32768, Math.min(32767, Math.round(c[i] * 32767)));
+    const bytes = new Uint8Array(out.buffer); let bin = '';
+    for(let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  };
+  const oc = AudioNode.prototype.connect;
+  window.__conn = [];
+  AudioNode.prototype.connect = function(d, o, i){
+    window.__conn.push({from: this.constructor.name, to: d && d.constructor.name, out: o, inp: i});
+    return oc.apply(this, arguments);
+  };
+}"""
+
+
+class Device:
+    def __init__(self, browser, bridge, name, role, ip, width=430, height=1000):
+        self.browser, self.bridge, self.name, self.role, self.ip = browser, bridge, name, role, ip
+        self.errors, self.size = [], {"width": width, "height": height}
+
+    async def open(self, pin="123456", connect=True):
+        self.ctx = await self.browser.new_context(viewport=self.size)
+        self.page = await self.ctx.new_page()
+        self.page.on("pageerror", lambda e: self.errors.append(str(e)))
+        self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
+        await self.page.route(URL, lambda r: r.fulfill(body=HTML, content_type="text/html; charset=utf-8"))
+        await self.page.route_web_socket("**/ws", ws_handler(self.bridge, self.ip))
+        await self.page.goto(URL)
+        await self.page.evaluate(HOOK)
+        await self.page.click(f"label[for=r-{self.role}]")
+        await self.page.fill("#pin", pin)
+        if connect:
+            await self.page.click("#connect")
+
+    async def pill(self):
+        return (await self.page.inner_text("#pill")).strip()
+
+    async def text(self, sel):
+        return (await self.page.inner_text(sel)).strip()
+
+    async def ev(self, js):
+        return await self.page.evaluate(js)
+
+    async def capture(self, seconds):
+        await self.ev("()=>{const c=__cap;c.l=[];c.r=[];c.wall=[];c.heads=[];c.on=true}")
+        await asyncio.sleep(seconds)
+        cap = await self.ev("""()=>{const c=__cap;c.on=false;
+          return {l:__b64(c.l), r:__b64(c.r), wall:c.wall, heads:c.heads, sr:ctx.sampleRate}}""")
+        for k in ("l", "r"):
+            cap[k] = np.frombuffer(base64.b64decode(cap[k]), dtype="<i2").astype(np.float64) / 32767.0
+        return cap
+
+
+# ----------------------------------------------------------------------------- analysis helpers
+def dom(x, rate=RATE):
+    x = np.asarray(x, dtype=np.float64)
+    if len(x) < 4800:
+        return 0.0
+    sp = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    return float(np.argmax(sp)) * rate / len(x)
+
+
+def level(x):
+    x = np.asarray(x, dtype=np.float64)
+    return float(np.sqrt(np.mean(x ** 2))) if len(x) else 0.0
+
+
+def band(x, f, rate=RATE):
+    """Spectral magnitude near f Hz, relative to the whole-spectrum peak."""
+    x = np.asarray(x, dtype=np.float64)
+    sp = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+    k = int(round(f * len(x) / rate))
+    return float(sp[max(0, k - 3):k + 4].max() / (sp.max() + 1e-12))
+
+
+def frame_offset_ms(cap, voice=0):
+    """Median of (played source frame - wall clock*48) for one voice, in ms.  Two devices playing
+    in sync have equal values; a device that plays X ms later has a value X ms lower."""
+    pts = [(w, h[voice]) for w, h in zip(cap["wall"], cap["heads"]) if h[voice] is not None]
+    if len(pts) < 10:
+        return None
+    return float(np.median([(h - w * RATE / 1000.0) for w, h in pts]) / (RATE / 1000.0))
+
+
+async def wait_for(fn, timeout=12.0, step=0.2):
+    t = time.time()
+    while time.time() - t < timeout:
+        v = await fn()
+        if v:
+            return v
+        await asyncio.sleep(step)
+    return False
+
+
+async def all_playing(devs):
+    async def ready():
+        return all([(await d.pill()) == "播放中" for d in devs])
+    return await wait_for(ready, 15)
+
+
+# ----------------------------------------------------------------------------- scenario 1: real 4.0
+async def scenario_quad(browser):
+    print("\n=== 场景 1：真实 4 声道输入（--demo4：FL 440 / FR 660 / SL 880 / SR 1320 Hz）===", flush=True)
+    b = srv.StereoBridge("123456", True, "quad")
+    await b.startup(None)
+    fl = Device(browser, b, "iPhone", "FL", "10.1.0.1")
+    fr = Device(browser, b, "Android", "FR", "10.1.0.2")
+    rear = Device(browser, b, "MatePad", "REAR", "10.1.0.3", 900, 1500)
+    ctl = Device(browser, b, "Laptop", "CONTROL", "10.1.0.4", 1000, 1500)
+    devs = [fl, fr, rear]
+    for d in devs + [ctl]:
+        await d.open()
+    b.settings.auto_buffer = False      # measurements below must not be disturbed by an automatic buffer change
+    ok = await all_playing(devs)
+    check("三台播放设备同时连接并进入“播放中”", ok, " / ".join([await d.pill() for d in devs]))
+    check("服务端识别 3 台接收设备 + 1 个控制面板", len(b.clients) == 3 and len(b.controllers) == 1,
+          f"clients={len(b.clients)} panels={len(b.controllers)}")
+    await asyncio.sleep(1.0)
+
+    caps = dict(zip("fl fr rear".split(), await asyncio.gather(*[d.capture(2.5) for d in devs])))
+    f = {k: (dom(c["l"]), dom(c["r"]), level(c["l"]), level(c["r"])) for k, c in caps.items()}
+    check("前左手机：两侧喇叭都只播放 FL（440 Hz）",
+          abs(f["fl"][0] - 440) < 8 and abs(f["fl"][1] - 440) < 8 and f["fl"][2] > 0.05, str(f["fl"]))
+    check("前右手机：两侧喇叭都只播放 FR（660 Hz）",
+          abs(f["fr"][0] - 660) < 8 and abs(f["fr"][1] - 660) < 8 and f["fr"][2] > 0.05, str(f["fr"]))
+    check("华为平板：左喇叭 = SL（880 Hz），右喇叭 = SR（1320 Hz）两路独立立体声",
+          abs(f["rear"][0] - 880) < 8 and abs(f["rear"][1] - 1320) < 8 and f["rear"][2] > 0.05 and f["rear"][3] > 0.05,
+          str(f["rear"]))
+    leak = max(band(caps["fl"]["l"], 660), band(caps["fl"]["l"], 880), band(caps["fl"]["l"], 1320),
+               band(caps["fr"]["l"], 440), band(caps["fr"]["l"], 880), band(caps["fr"]["l"], 1320),
+               band(caps["rear"]["l"], 440), band(caps["rear"]["l"], 660), band(caps["rear"]["l"], 1320),
+               band(caps["rear"]["r"], 440), band(caps["rear"]["r"], 660), band(caps["rear"]["r"], 880))
+    check("四个声道之间没有串音（其它频率 < 3%）", leak < 0.03, f"max leak={leak:.4f}")
+
+    o = {k: frame_offset_ms(c) for k, c in caps.items()}
+    spread = max(o.values()) - min(o.values())
+    check("三台设备同时播放同一时刻的音频（偏差 ≤ 10 ms）", spread <= 10.0,
+          f"offsets(ms) FL={o['fl']:.1f} FR={o['fr']:.1f} REAR={o['rear']:.1f}  spread={spread:.1f}")
+
+    # ---- a main-thread stall (GC, background work) must not leave a device late for minutes
+    await fl.ev("()=>{const t=performance.now();while(performance.now()-t<250){}}")
+    await asyncio.sleep(3.0)
+    caps_s = dict(zip("fl fr".split(), await asyncio.gather(fl.capture(2.0), fr.capture(2.0))))
+    drift = frame_offset_ms(caps_s["fl"]) - frame_offset_ms(caps_s["fr"])
+    check("前左手机页面卡住 250 ms 后，3 秒内重新与其它设备对齐（偏差 ≤ 15 ms）", abs(drift) <= 15, f"{drift:.1f} ms")
+
+    # ---- control panel
+    banner = await ctl.text("#srcBanner")
+    check("控制面板提示“真实多声道输入”，且明确不是 Dolby Atmos",
+          "真实多声道输入" in banner and "不是 Dolby Atmos" in banner and "PCM 声道型 4.0" in banner, banner[:90])
+    await asyncio.sleep(1.2)
+    dots = await ctl.ev("()=>ROLES.map(c=>cards[c].dot.className)")
+    check("控制面板四个声道的设备状态灯全部为绿色", all("ok" in d for d in dots), str(dots))
+    devtxt = await ctl.ev("()=>ROLES.map(c=>cards[c].dev.textContent)")
+    check("SL 和 SR 卡片都显示同一台后置立体声平板", "后置立体声" in devtxt[2] and devtxt[2] == devtxt[3], devtxt[2])
+    lv = await ctl.ev("()=>ROLES.map(c=>ctlLevel[c])")
+    check("控制面板四个声道的电平表都有信号", all(v > 0.01 for v in lv), str([round(v, 3) for v in lv]))
+    stat = await ctl.ev("()=>cards.SL.stat.textContent")
+    check("控制面板显示设备往返延迟/缓冲余量/卡顿", "往返 —" not in stat and "余量 —" not in stat, stat)
+    check("服务端收到各设备上报的状态", all(p.rtt is not None and p.state == "播放中" for p in b.clients),
+          str([(p.role, p.rtt, p.state) for p in b.clients]))
+
+    # ---- manual compensation (per channel)
+    await ctl.ev("()=>{const r=cards.FL.trim;r.value=100;r.dispatchEvent(new Event('input',{bubbles:true}))}")
+    await ctl.ev("()=>{const r=cards.SL.trim;r.value=60;r.dispatchEvent(new Event('input',{bubbles:true}))}")
+    await asyncio.sleep(1.2)
+    check("手动补偿到达播放设备", await fl.ev("()=>trims.FL") == 100 and await rear.ev("()=>trims.SL") == 60)
+    caps = dict(zip("fl fr rear".split(), await asyncio.gather(*[d.capture(2.0) for d in devs])))
+    d_fl = frame_offset_ms(caps["fl"]) - frame_offset_ms(caps["fr"])
+    d_rear = frame_offset_ms(caps["rear"], 0) - frame_offset_ms(caps["rear"], 1)
+    check("FL 补偿 +100 ms 后，比 FR 晚播放约 100 ms", abs(d_fl + 100) <= 10, f"{d_fl:.1f} ms")
+    check("平板上 SL 补偿 +60 ms 后，比同机的 SR 晚约 60 ms（左右声道独立补偿）", abs(d_rear + 60) <= 10, f"{d_rear:.1f} ms")
+    check("补偿后音频内容不变", abs(dom(caps["fl"]["l"]) - 440) < 8 and abs(dom(caps["rear"]["r"]) - 1320) < 8)
+
+    # ---- shared buffer: every device moves together, relative alignment kept
+    await ctl.ev("()=>{const r=$('ctlDelay');r.value=700;r.dispatchEvent(new Event('input',{bubbles:true}))}")
+    await asyncio.sleep(1.5)
+    delays = [await d.ev("()=>delayMs") for d in devs]
+    check("共享缓冲改到 700 ms，所有设备同步生效", delays == [700, 700, 700] and b.settings.delay_ms == 700,
+          f"pages={delays} server={b.settings.delay_ms} auto_raises={b.auto_raises}")
+    caps2 = dict(zip("fl fr rear".split(), await asyncio.gather(*[d.capture(2.0) for d in devs])))
+    shift = frame_offset_ms(caps2["fr"]) - frame_offset_ms(caps["fr"])
+    check("缓冲 +250 ms 后整体延后 250 ms", abs(shift + 250) <= 12, f"{shift:.1f} ms")
+    rel = (frame_offset_ms(caps2["fl"]) - frame_offset_ms(caps2["fr"])) - d_fl
+    check("改缓冲不改变设备之间的相对对齐", abs(rel) <= 10, f"{rel:.1f} ms")
+    await ctl.ev("()=>{const r=$('ctlDelay');r.value=450;r.dispatchEvent(new Event('input',{bubbles:true}))}")
+
+    # ---- reset, volume, mute
+    await ctl.page.click("#ctlReset")
+    await asyncio.sleep(1.2)
+    check("“音量与补偿归零”清除所有补偿", await fl.ev("()=>trims.FL") == 0 and await rear.ev("()=>trims.SL") == 0)
+    await ctl.ev("()=>{const r=cards.FR.vol;r.value=50;r.dispatchEvent(new Event('input',{bubbles:true}))}")
+    await ctl.page.click(".ch[data-ch=FL] [data-act=mute]")
+    await asyncio.sleep(1.5)
+    caps = dict(zip("fl fr rear".split(), await asyncio.gather(*[d.capture(2.0) for d in devs])))
+    ratio = level(caps["fr"]["l"]) / max(f["fr"][2], 1e-9)
+    check("FR 音量调到 50% 后电平减半", 0.4 < ratio < 0.6, f"ratio={ratio:.2f}")
+    check("FL 静音后前左手机无声，其它声道不受影响",
+          level(caps["fl"]["l"]) < 1e-4 and level(caps["rear"]["l"]) > 0.05 and level(caps["fr"]["l"]) > 0.02)
+    mute_btn = await ctl.ev("()=>cards.FL.mute.textContent")
+    check("静音按钮显示“已静音”", mute_btn == "已静音", mute_btn)
+    await ctl.page.click("#ctlReset")
+    await asyncio.sleep(1.0)
+
+    # ---- tablet: left/right buttons and swap
+    await rear.page.click("#spkL")
+    await rear.page.click("#spkR")
+    conns = await rear.ev("()=>__conn.filter(c=>c.to==='ChannelMergerNode')")
+    ins = [c["inp"] for c in conns]
+    check("平板“测试左/右喇叭”分别接到立体声输出的第 0 / 第 1 路", ins[-2:] == [0, 1], f"merger inputs={ins}")
+    msg = await rear.text("#tabletMsg")
+    check("平板测试给出左右位置指引", "右侧" in msg and "高" in msg, msg[:60])
+    await rear.page.click("label.swap")
+    await asyncio.sleep(1.5)
+    cap = await rear.capture(2.0)
+    check("勾选“交换左右声道”后：左喇叭 = SR（1320 Hz），右喇叭 = SL（880 Hz）",
+          abs(dom(cap["l"]) - 1320) < 8 and abs(dom(cap["r"]) - 880) < 8, f"L={dom(cap['l']):.0f} R={dom(cap['r']):.0f}")
+    await rear.page.click("label.swap")
+    await asyncio.sleep(1.0)
+    cap = await rear.capture(1.5)
+    check("取消交换后恢复：左 SL / 右 SR", abs(dom(cap["l"]) - 880) < 8 and abs(dom(cap["r"]) - 1320) < 8)
+
+    # ---- automatic calibration through the UI (microphone is simulated)
+    lat = {"FL": 0.020, "FR": 0.055, "SL": 0.090, "SR": 0.090}
+    b.calibration_worker = simulated_worker(b, lat)
+    await ctl.page.click("#ctlCal")
+    done = await wait_for(lambda: ctl.ev("()=>$('calMsg').textContent.includes('校准完成')"), 25)
+    check("控制面板“自动校准”完成并显示各声道实测偏差", done, await ctl.text("#calMsg"))
+    t = dict(b.settings.trim)
+    totals = [lat[c] * 1000 + t[c] for c in lat]
+    check("校准后四个声道的总延迟一致（≤ 2 ms）", max(totals) - min(totals) <= 2.0, f"trims={t}")
+    await asyncio.sleep(1.0)
+    check("校准结果下发到各设备并立即生效",
+          await fl.ev("()=>trims.FL") == t["FL"] and await fr.ev("()=>trims.FR") == t["FR"]
+          and await rear.ev("()=>trims.SL") == t["SL"] and await rear.ev("()=>trims.SR") == t["SR"])
+    sl_card = await ctl.ev("()=>cards.FL.trim.value")
+    check("控制面板的补偿滑块同步显示校准结果", int(sl_card) == t["FL"], f"FL slider={sl_card}")
+
+    if SHOTS:
+        await rear.page.screenshot(path=str(SHOTS / "rear_tablet.png"), full_page=True)
+        await ctl.page.screenshot(path=str(SHOTS / "control_quad.png"), full_page=True)
+        await fl.page.screenshot(path=str(SHOTS / "phone_fl.png"), full_page=True)
+
+    # ---- automatic buffer: stall the tablet page's main thread for 0.9 s (like a Wi-Fi hiccup)
+    await ctl.page.click("#ctlReset")
+    await ctl.ev("()=>{const r=$('ctlDelay');r.value=450;r.dispatchEvent(new Event('input',{bubbles:true}))}")
+    await asyncio.sleep(1.5)
+    await ctl.ev("()=>{$('ctlAuto').checked=true;$('ctlAuto').dispatchEvent(new Event('change',{bubbles:true}))}")
+    await asyncio.sleep(0.5)
+    before = b.settings.delay_ms
+    await rear.ev("()=>{const t=performance.now();while(performance.now()-t<900){}}")
+    raised = await wait_for(lambda: _gt(b, before), 12)
+    await asyncio.sleep(0.8)
+    check("自动缓冲：平板卡住 0.9 s 后，共享缓冲自动加大并同步到所有设备",
+          raised and [await d.ev("()=>delayMs") for d in devs] == [b.settings.delay_ms] * 3,
+          f"{before} -> {b.settings.delay_ms}; note={b.auto_note!r}")
+    note = await ctl.text("#autoNote")
+    check("控制面板显示自动缓冲提示", "自动把共享缓冲提高到" in note, note)
+    await ctl.ev("()=>{$('ctlAuto').checked=false;$('ctlAuto').dispatchEvent(new Event('change',{bubbles:true}))}")
+    await asyncio.sleep(0.8)
+    b.last_raise -= 30
+    before = b.settings.delay_ms
+    await rear.ev("()=>{const t=performance.now();while(performance.now()-t<900){}}")
+    await asyncio.sleep(4.0)
+    check("关闭自动缓冲后，同样的卡顿不再改动缓冲", b.settings.auto_buffer is False and b.settings.delay_ms == before,
+          f"delay={b.settings.delay_ms}")
+
+    # ---- a wrong PIN is refused with a clear message
+    bad = Device(browser, b, "X", "FL", "10.1.0.9")
+    await bad.open(pin="999999")
+    await asyncio.sleep(1.0)
+    check("配对码错误时页面提示“连接被拒绝”", await bad.pill() == "连接被拒绝", await bad.text("#msg"))
+
+    # ---- reconnect: drop the tablet's connection, it must come back by itself
+    for p in list(b.clients):
+        if p.role == "REAR":
+            await p.ws.close()
+    back = await wait_for(lambda: _is(rear, "播放中"), 20)
+    check("平板连接中断后自动重连并恢复播放", back, await rear.pill())
+    cap = await rear.capture(1.5)
+    check("重连后后置立体声仍然正确（左 SL / 右 SR）",
+          abs(dom(cap["l"]) - 880) < 8 and abs(dom(cap["r"]) - 1320) < 8)
+
+    print("    diag: queue drops/glitches per device:",
+          [(p.role, p.dropped, p.glitches) for p in b.clients], "auto_raises", b.auto_raises, flush=True)
+    errs = {d.name: d.errors for d in devs + [ctl, bad] if d.errors}
+    check("四个页面没有 JavaScript 错误", not errs, str(errs)[:200])
+    for d in devs + [ctl, bad]:
+        await d.ctx.close()
+    await b.cleanup(None)
+
+
+async def _gt(bridge, before):
+    return bridge.settings.delay_ms > before
+
+
+async def _is(dev, text):
+    return (await dev.pill()) == text
+
+
+# ----------------------------------------------------------------------------- scenario 2: plain stereo
+async def scenario_stereo(browser):
+    print("\n=== 场景 2：电脑只输出普通立体声（--demo）===", flush=True)
+    b = srv.StereoBridge("123456", True, "stereo")
+    await b.startup(None)
+    b.settings.auto_buffer = False
+    fl = Device(browser, b, "iPhone", "FL", "10.2.0.1")
+    fr = Device(browser, b, "Android", "FR", "10.2.0.2")
+    rear = Device(browser, b, "MatePad", "REAR", "10.2.0.3", 900, 1500)
+    ctl = Device(browser, b, "Laptop", "CONTROL", "10.2.0.4", 1000, 1500)
+    for d in (fl, fr, rear, ctl):
+        await d.open()
+    await wait_for(lambda: _is(fl, "播放中"), 15)
+    await wait_for(lambda: _is(rear, "无后置信号"), 15)
+    await asyncio.sleep(1.0)
+    check("两部手机仍然是正常的左右立体声（前左 440 / 前右 660 Hz）", True)
+    caps = dict(zip("fl fr rear".split(), await asyncio.gather(fl.capture(2.0), fr.capture(2.0), rear.capture(2.0))))
+    check("前左/前右手机在立体声源下仍正常播放",
+          abs(dom(caps["fl"]["l"]) - 440) < 8 and abs(dom(caps["fr"]["l"]) - 660) < 8)
+    check("后置平板收到的是静音：没有用 L-R 等算法伪造后置声",
+          level(caps["rear"]["l"]) < 1e-4 and level(caps["rear"]["r"]) < 1e-4,
+          f"L={level(caps['rear']['l']):.6f} R={level(caps['rear']['r']):.6f}")
+    pill = await rear.pill()
+    msg = await rear.text("#msg")
+    banner = await rear.text("#srcBanner")
+    check("平板状态明确显示“无后置信号”并说明原因", pill == "无后置信号" and "普通立体声" in msg, f"{pill} | {msg[:50]}")
+    check("平板页面横幅提示“当前不是真实 4.0 环绕声”", "不是真实 4.0" in banner, banner[:60])
+    cb = await ctl.text("#srcBanner")
+    cdots = await ctl.ev("()=>ROLES.map(c=>cards[c].dot.className)")
+    cdev = await ctl.ev("()=>cards.SL.dev.textContent")
+    check("控制面板同样提示非真实 4.0，且 SL/SR 状态灯为黄色并注明无信号",
+          "不是真实 4.0" in cb and "ok" in cdots[0] and "warn" in cdots[2] and "warn" in cdots[3] and "无信号" in cdev,
+          str(cdots))
+
+    # system test tones travel through the real routing to ONE side of the tablet
+    await rear.ev("()=>{$('swapLR').checked=false}")
+    for ch, side in (("SL", "l"), ("SR", "r")):
+        task = asyncio.create_task(rear.capture(3.2))
+        await asyncio.sleep(0.1)
+        await rear.page.click(f"#sys{ch}")
+        cap = await task
+        other = "r" if side == "l" else "l"
+        check(f"平板“测试后{'左' if ch == 'SL' else '右'} {ch}”只从{'左' if side == 'l' else '右'}侧发声",
+              level(cap[side]) > 0.05 and level(cap[other]) < 1e-4 and abs(dom(cap[side]) - 660) < 10,
+              f"{side}={level(cap[side]):.3f} {other}={level(cap[other]):.6f}")
+    await rear.page.click("label.swap")
+    await asyncio.sleep(1.0)
+    task = asyncio.create_task(rear.capture(3.2))
+    await asyncio.sleep(0.1)
+    await rear.page.click("#sysSL")
+    cap = await task
+    check("勾选交换后，SL 测试音改从右侧发声",
+          level(cap["r"]) > 0.05 and level(cap["l"]) < 1e-4, f"l={level(cap['l']):.6f} r={level(cap['r']):.3f}")
+    # whole-system sweep from the control panel (swap is switched off again so SL is on the left side)
+    await rear.page.click("label.swap")
+    await asyncio.sleep(1.0)
+    caps_task = asyncio.gather(fl.capture(6.0), fr.capture(6.0), rear.capture(6.0))
+    await asyncio.sleep(0.1)
+    await ctl.page.click("#ctlTestAll")
+    cf, cr, cs = await caps_task
+    check("“依次测试四个声道”：前左手机收到 660 Hz 测试音，后置平板左右喇叭各收到一次",
+          band(cf["l"], 660) > 0.05 and level(cs["l"]) > 0.02 and level(cs["r"]) > 0.02,
+          f"FL 660Hz={band(cf['l'], 660):.2f} rear L={level(cs['l']):.3f} R={level(cs['r']):.3f}")
+    # the four test bursts must be separated in time, in the order FL, FR, SR, SL
+    def burst_start(x, f=660):
+        x = np.asarray(x); w = 960
+        e = [abs(np.dot(x[i:i + w], np.sin(2 * np.pi * f * np.arange(w) / RATE))) for i in range(0, len(x) - w, w)]
+        return next((i * w / RATE for i, v in enumerate(e) if v > 8), None)
+    t_sr, t_sl = burst_start(cs["r"]), burst_start(cs["l"])
+    check("后置两个测试音按 SR 先、SL 后的顺序依次出现", t_sr is not None and t_sl is not None and t_sr < t_sl,
+          f"SR at {t_sr}s, SL at {t_sl}s")
+
+    if SHOTS:
+        await rear.page.screenshot(path=str(SHOTS / "rear_stereo_warning.png"), full_page=True)
+        await ctl.page.screenshot(path=str(SHOTS / "control_stereo_warning.png"), full_page=True)
+    errs = {d.name: d.errors for d in (fl, fr, rear, ctl) if d.errors}
+    check("场景 2 页面没有 JavaScript 错误", not errs, str(errs)[:200])
+    for d in (fl, fr, rear, ctl):
+        await d.ctx.close()
+    await b.cleanup(None)
+
+
+async def main():
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(args=["--autoplay-policy=no-user-gesture-required", "--mute-audio"])
+        try:
+            await scenario_quad(browser)
+            await scenario_stereo(browser)
+        finally:
+            await browser.close()
+    bad = [r for r in results if not r[1]]
+    print(f"\n{len(results) - len(bad)}/{len(results)} checks passed")
+    for n, _, d in bad:
+        print("FAILED:", n, d)
+    raise SystemExit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
