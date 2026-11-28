@@ -362,7 +362,7 @@ def test_calibration_error_paths():
         b.calibration_worker = silent_mic
         await b.run_calibration()
         assert b.cal["status"] == "error" and "没有听到" in b.cal["message"]
-        assert b.settings.trim == {r: 0 for r in sr.ROLES}
+        assert b.settings.trim == {r: 0 for r in sr.ALL_ROLES}   # FC included: a failed run touches nothing
 
         def no_mic(present):
             raise RuntimeError("找不到电脑麦克风。")

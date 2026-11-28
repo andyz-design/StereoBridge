@@ -248,12 +248,17 @@ async def scenario_quad(browser):
     check("控制面板提示“真实多声道输入”，且明确不是 Dolby Atmos",
           "真实多声道输入" in banner and "不是 Dolby Atmos" in banner and "PCM 声道型 4.0" in banner, banner[:90])
     await asyncio.sleep(1.2)
-    dots = await ctl.ev("()=>ROLES.map(c=>cards[c].dot.className)")
+    # ROLES on the page also holds the optional FC card; no FC device is connected in this scenario.
+    dots = await ctl.ev("()=>['FL','FR','SL','SR'].map(c=>cards[c].dot.className)")
     check("控制面板四个声道的设备状态灯全部为绿色", all("ok" in d for d in dots), str(dots))
+    fc_dot = await ctl.ev("()=>cards.FC.dot.className.trim()")
+    check("未连接的可选 FC 卡片显示中性状态（不是红色）", fc_dot == "dot", fc_dot)
     devtxt = await ctl.ev("()=>ROLES.map(c=>cards[c].dev.textContent)")
     check("SL 和 SR 卡片都显示同一台后置立体声平板", "后置立体声" in devtxt[2] and devtxt[2] == devtxt[3], devtxt[2])
-    lv = await ctl.ev("()=>ROLES.map(c=>ctlLevel[c])")
+    lv = await ctl.ev("()=>['FL','FR','SL','SR'].map(c=>ctlLevel[c])")
     check("控制面板四个声道的电平表都有信号", all(v > 0.01 for v in lv), str([round(v, 3) for v in lv]))
+    fc_lv = await ctl.ev("()=>Number.isFinite(ctlLevel.FC) ? ctlLevel.FC : String(ctlLevel.FC)")
+    check("FC 电平是有效数值（四声道输入下没有中置，应为 0）", fc_lv == 0, str(fc_lv))
     stat = await ctl.ev("()=>cards.SL.stat.textContent")
     check("控制面板显示设备往返延迟/缓冲余量/卡顿", "往返 —" not in stat and "余量 —" not in stat, stat)
     check("服务端收到各设备上报的状态", all(p.rtt is not None and p.state == "播放中" for p in b.clients),
