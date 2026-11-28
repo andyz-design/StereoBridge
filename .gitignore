@@ -1,7 +1,33 @@
-.venv/
-__pycache__/
-.pytest_cache/
-*.pyc
-stereobridge-settings.json
-
+# --- private, per machine: never publish ---
+# pairing code and control-panel settings (volumes, trims, buffer) of this PC
 stereobridge-pin.txt
+stereobridge-settings.json
+*.json.tmp
+# IDE project files (contain local paths)
+.idea/
+.vscode/
+*.code-workspace
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- build output (see build-release.ps1) ---
+build/
+dist/
+release/
+*.spec
+
+# --- raw media: README uses the optimised copies in docs/images/ ---
+img/
+
+# --- test artefacts ---
+shots/
+
+# --- OS ---
+Thumbs.db
+desktop.ini
+.DS_Store

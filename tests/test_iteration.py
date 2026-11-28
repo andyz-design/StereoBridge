@@ -286,6 +286,20 @@ def test_output_latency_and_limiting_reach_the_control_panel():
     run(go())
 
 
+def test_page_and_server_versions_match_and_hello_carries_it():
+    import re
+    from pathlib import Path
+    html = (Path(srv.__file__).parent / "web" / "index.html").read_text("utf-8")
+    m = re.search(r"const APP_VERSION = '([^']+)'", html)
+    assert m and m.group(1) == srv.APP_VERSION       # a mismatch would tell every user to reload forever
+
+    async def go():
+        b = make()
+        dev, _ = await connect(b, "10.20.11.1", "FL")
+        assert dev.msgs("hello")[0]["version"] == srv.APP_VERSION
+    run(go())
+
+
 # ----------------------------------------------------------------------------- scan to join
 def _format_bits(code):
     m = code.modules

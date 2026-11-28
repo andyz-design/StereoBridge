@@ -1,0 +1,144 @@
+<div align="center">
+
+# StereoBridge
+
+**把闲置的手机和平板，变成 Windows 电脑的多声道环绕声音箱。**
+
+*Turn the phones and tablets you already own into a real 4.0 / 5.1 surround system for your Windows PC — over Wi-Fi, in the browser, no app to install.*
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-2b2f36)
+![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-2b2f36)
+![Clients](https://img.shields.io/badge/clients-iPhone%20%C2%B7%20Android%20%C2%B7%20iPad%20%C2%B7%20%E5%B9%B3%E6%9D%BF-2b2f36)
+
+[下载最新版](../../releases/latest) · [快速开始](#快速开始) · [详细使用手册](README-中文.md) · [设计与技术文档](docs/redesign)
+
+<img src="docs/images/ex.gif" alt="StereoBridge 控制面板演示：五个声道的电平、音量、补偿与状态实时变化" width="100%">
+
+</div>
+
+## 它能做什么
+
+StereoBridge 捕获 Windows 正在播放的**真实多声道音频**（4.0 / 5.1 / 7.1），按声道拆开，通过局域网实时发到每台设备的浏览器里播放：
+
+```
+        iPhone  ──  FL 前左                 FR 前右  ──  安卓手机
+                         ╲                 ╱
+                           电脑 / 中置 FC（可选）
+                                  你
+                         ╱                 ╲
+                  平板横放：SL 后左  +  SR 后右（一台设备播两路）
+```
+
+- 后置声道只来自 Windows 真正输出的多声道，**不会用 L−R、混响之类的算法伪造环绕声**；电脑只输出立体声时，界面会明确告诉你。
+- 浏览器即客户端：手机、平板打开一个网址就能用，不需要安装任何 App。
+- 只用两部手机时，就是一套左右立体声。
+
+## 特性
+
+| | |
+|---|---|
+| **扫码即连** | 启动后控制台和控制面板都会显示二维码，手机相机一扫就打开页面，配对码自动填好 |
+| **多设备同步** | 统一时间轴 + 共享缓冲；自动测出并补偿每台设备自身的输出延迟（含蓝牙耳机 / 音箱）；可用电脑麦克风一键自动校准 |
+| **控制面板** | 一屏看全五个声道：实时电平、设备、状态灯、往返 / 余量 / 输出延迟；独立音量、静音、延迟补偿；总音量；依次测试 |
+| **自适应缓冲** | 网络卡顿时自动加大缓冲；网络稳定后再平滑降回你设定的值，过程中听不出变化 |
+| **不破音** | 峰值限幅 + 软削波代替硬削顶，音量变化与断流接缝都做了平滑，手机小喇叭可开启低音保护 |
+| **为手机优化** | iPhone 静音开关打开也能出声；锁屏 / 通知栏播放控制；被来电或其他 App 打断后自动恢复；角色重复提示；平板转向后自动换回左右设置 |
+| **诚实的信号提示** | 始终标注“PCM 声道型 4.0（不是 Dolby Atmos）”；没有后置 / 中置信号时如实显示 |
+| **局域网自用** | 6 位配对码 + 输错锁定；数据只在你的局域网内传输 |
+
+## 截图
+
+<table>
+<tr>
+<td width="62%"><img src="docs/images/1.png" alt="设备页面：选择角色、输入配对码、连接状态"></td>
+<td width="38%"><img src="docs/images/2.png" alt="电脑端控制台：配对码、扫码加入二维码与设备连接日志"></td>
+</tr>
+<tr>
+<td align="center">设备页面：选角色 → 配对码 → 开始</td>
+<td align="center">电脑端：扫码加入与连接日志</td>
+</tr>
+</table>
+
+## 快速开始
+
+### 方式一：下载发布版（推荐）
+
+1. 到 [Releases](../../releases/latest) 下载 `StereoBridge-v*-windows-x64.zip`，解压到任意文件夹（建议英文路径）。
+2. 双击 **`启动.cmd`**（或直接双击 `StereoBridge.exe`）。第一次运行时 Windows 防火墙会询问，请只在**专用网络**中允许。
+3. 用手机相机扫描窗口里的二维码，选择这台设备的角色（FL / FR / SL+SR …），点「开始接收并播放」。
+4. 电脑浏览器打开同一地址并选择「控制面板」，即可调节音量、补偿并运行自动校准。
+
+> 发布版是未签名的单文件程序，Windows SmartScreen 可能提示“已保护你的电脑”，点「更多信息 → 仍要运行」即可。也可以按方式二从源码运行。
+
+### 方式二：从源码运行
+
+需要 Windows 10 / 11 和 Python 3.11–3.13。
+
+```powershell
+git clone https://github.com/pascal112711-max/StereoBridge.git
+cd StereoBridge
+.\run-stereo.ps1 --demo4 --host 0.0.0.0     # 先用四声道测试音验证连接
+.\run-stereo.ps1 --host 0.0.0.0             # 播放真实的系统声音
+```
+
+首次运行会自动创建 `.venv` 并安装依赖。常用参数：
+
+| 参数 | 作用 |
+|---|---|
+| `--demo` / `--demo4` | 立体声 / 四声道测试音（不需要多声道声卡） |
+| `--probe` | 列出播放设备和声道数，判断能否得到真实 4.0 |
+| `--play-test` | 通过电脑默认输出逐个物理声道播放测试音 |
+| `--host IP` / `--port N` | 监听地址，默认 `0.0.0.0:8765` |
+| `--new-pin` / `--pin 123456` | 生成新配对码 / 指定配对码 |
+| `--no-persist` | 不读写本机设置和配对码文件 |
+
+### 让 Windows 输出多声道
+
+后置声道只来自 Windows 真正的多声道输出。运行 `--probe` 查看默认播放设备的声道数；如果只有 2 声道，在「声音设置 → 配置扬声器」中选择 4.0 / 5.1 / 7.1，或使用支持多声道的虚拟声卡，并把播放器的输出也设为多声道。详见 [使用手册](README-中文.md) 第一节。
+
+## 工作原理
+
+```
+Windows 默认播放设备 ──WASAPI 回环──▶ 声道路由 (4/6/8 → FL FR SL SR FC)
+   ──▶ 增益斜坡 · 限幅 · 消咔哒 ──▶ 20 ms PCM 分包（帧号 + 电脑时钟）
+   ──▶ WebSocket ──▶ 各设备浏览器：时钟对齐 · 共享缓冲 · 输出延迟补偿 ──▶ 喇叭
+```
+
+- 协议：48 kHz / 16-bit PCM，每包 960 帧；包头为 `uint32 帧序号 + float64 电脑时钟 ms`。
+- 同步：每台设备多次测量与电脑的时钟偏差，按“这一帧应在何时从喇叭发出”来驱动播放头；偏差小于 8 ms 时缓慢修正，过大则直接跳到正确位置。
+- 校准：依次在每个声道播放约 40 ms 的扫频“滴”声，用电脑麦克风录音，通过互相关算出各设备的实际到达时间差。
+
+## 项目结构
+
+```
+server.py           音频捕获、HTTP/WebSocket 服务、自动缓冲、校准、命令行
+surround.py         声道路由、分包、时钟映射、限幅/消咔哒、校准算法（纯 NumPy，可单测）
+qr.py               纯 Python 二维码编码（扫码加入，无额外依赖）
+web/index.html      设备页面 + 控制面板（单文件，内联 CSS/JS）
+tests/              单元测试与 Playwright 浏览器端到端测试
+docs/redesign/      PRFAQ、PRD、设计方案、后端迭代与移动端方案
+build-release.ps1   构建 Windows 发布包
+```
+
+## 开发与测试
+
+```powershell
+.\run-tests.ps1          # 单元测试（首次自动安装 pytest）
+.\run-tests.ps1 -E2E     # 再加浏览器端到端测试（需要 playwright==1.58.0 与 Chromium）
+.\build-release.ps1      # 运行测试并构建 release\StereoBridge-v<版本>-windows-x64.zip
+```
+
+## 已知限制
+
+- 仅支持 Windows（依赖 WASAPI 回环捕获）；电脑没有多声道输出时，后置声道没有声音。
+- 网页在局域网 `http://` 下运行，因此使用 `ScriptProcessorNode`，也无法使用屏幕常亮；iOS 锁屏后浏览器仍可能暂停播放。
+- 同步是近似对齐（校准后通常为几毫秒到十几毫秒），整体有缓冲延迟，适合看电影、听音乐，不适合对延迟敏感的游戏。
+- 不支持 Dolby Atmos：Windows 回环拿到的是已渲染好的扬声器声道，没有对象元数据。
+- 配对码只用于局域网内的简单配对，传输没有加密，请勿在不可信的网络或公网上使用。
+
+更多细节见 [使用手册](README-中文.md) 与 [后端迭代与移动端方案](docs/redesign/04-后端迭代与移动端方案.md)。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 pascal112711-max。依赖包（aiohttp、NumPy、SoundCard 等）遵守各自的许可证，发布包中附带其许可证文本。演示页面的背景图来自 [Lorem Picsum](https://picsum.photos)（Unsplash 许可）。

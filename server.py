@@ -37,11 +37,21 @@ import qr
 import surround as sr
 from surround import ALL_INDEX, ALL_ROLES, ROLE_INDEX, ROLES
 
+APP_VERSION = "4.0.0"           # keep in sync with APP_VERSION in web/index.html
 RATE = sr.RATE
 CHUNK = 960                     # 20 ms at 48 kHz
-WEB_DIR = Path(__file__).parent / "web"
-SETTINGS_FILE = Path(__file__).parent / "stereobridge-settings.json"
-PIN_FILE = Path(__file__).parent / "stereobridge-pin.txt"
+FROZEN = bool(getattr(sys, "frozen", False))              # running as the packaged StereoBridge.exe
+# Bundled, read-only resources (web page) vs. files that must survive restarts (PIN, settings):
+# a one-file executable unpacks itself to a temporary folder that is deleted on exit, so the
+# persistent files live next to the .exe instead.
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
+APP_DIR = Path(sys.executable).parent if FROZEN else Path(__file__).parent
+WEB_DIR = RESOURCE_DIR / "web"
+SETTINGS_FILE = APP_DIR / "stereobridge-settings.json"
+PIN_FILE = APP_DIR / "stereobridge-pin.txt"
+# launcher names the console hints refer to: the release zip ships .cmd files, the source tree has scripts
+LAUNCH_MAIN = "启动.cmd" if FROZEN else "启动-Windows.bat"
+LAUNCH_DEMO4 = "测试环绕声.cmd" if FROZEN else "测试环绕声-Windows.ps1"
 SETTINGS_VERSION = 2            # v2: devices compensate their own output latency (see web/index.html)
 
 _HIRES_TIMER = False
@@ -658,7 +668,7 @@ class StereoBridge:
     # ------------------------------------------------------------------ settings persistence
     def schedule_save(self) -> None:
         """Write settings at most every SAVE_DELAY_S, off the event loop (a slider drag used to write
-        the JSON file ~12 times per second on the loop thread - into a OneDrive-synced folder)."""
+        the JSON file ~12 times per second on the loop thread - painful in a cloud-synced folder)."""
         if self.settings.path is None:
             return
         if self.loop is None or not self.loop.is_running():
@@ -722,7 +732,7 @@ class StereoBridge:
         self.fc_active = any(p.role == "FC" for p in self.clients)
         hello = {"type": "hello", "v": 2, "rate": RATE, "role": role, "channel": role,
                  "channels": peer.channels, "demo": self.demo, "config": self.config_payload(),
-                 "duplicates": duplicates}
+                 "duplicates": duplicates, "version": APP_VERSION}
         if peer.is_control:
             hello["join"] = self.join                 # only an authenticated panel gets the PIN links
         await ws.send_json(hello)
@@ -964,7 +974,8 @@ class StereoBridge:
         return web.FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
     async def health(self, request: web.Request) -> web.Response:
-        return web.json_response({"ok": self.error is None, "mode": "demo" if self.demo else "wasapi",
+        return web.json_response({"ok": self.error is None, "version": APP_VERSION,
+                                  "mode": "demo" if self.demo else "wasapi",
                                   "audio_error": self.error, "clients": len(self.clients),
                                   "control_panels": len(self.controllers),
                                   "packets_captured": self.frames_sent, "sample_rate": RATE,
@@ -1059,7 +1070,7 @@ def probe() -> int:
     info = sr.classify(n)
     if info.real_surround:
         print(f"[结果] 默认播放设备「{default.name}」是 {n} 声道（{info.layout}）：可以提取真实的后置声道。")
-        print("       运行 测试环绕声-Windows.ps1 听一遍每个声道，再运行 启动-Windows.bat。")
+        print(f"       运行 {LAUNCH_DEMO4} 听一遍每个声道，再运行 {LAUNCH_MAIN}。")
     else:
         print(f"[结果] 默认播放设备「{default.name}」当前只有 {n} 声道：只能得到普通立体声。")
         print("       后置声道不会有声音，程序不会伪造环绕声。可以这样处理：")
@@ -1083,7 +1094,7 @@ def play_test() -> int:
     print(f"默认播放设备：{speaker.name}，{n} 声道")
     if n < 4:
         print("[提示] 只有普通立体声：没有后置声道可测试。请先在 Windows 里配置 4.0/5.1/7.1。")
-    print("请先在另一个窗口运行 启动-Windows.bat（或带 --host 的版本），再在手机/平板上点“开始接收并播放”。")
+    print(f"请先在另一个窗口运行 {LAUNCH_MAIN}（或带 --host 的版本），再在手机/平板上点“开始接收并播放”。")
     print("每个声道会依次响约 1 秒，音高不同；FL=前左，FR=前右，BL/BR（或 SL/SR）=后左/后右。\n")
     freqs = (440, 554, 660, 740, 880, 990, 1100, 1320)
     silence = np.zeros((int(0.4 * RATE), n), dtype=np.float32)
@@ -1172,6 +1183,7 @@ def main():
     parser.add_argument("--pin", help="Use this 6-digit pairing code (not saved)")
     parser.add_argument("--new-pin", action="store_true",
                         help="Make a new random pairing code instead of reusing the saved one")
+    parser.add_argument("--version", action="version", version=f"StereoBridge {APP_VERSION}")
     args = parser.parse_args()
     if args.probe:
         raise SystemExit(probe())
@@ -1184,7 +1196,7 @@ def main():
     links = join_urls(args.host, args.port, pin)
     bridge = StereoBridge(pin, demo, "quad" if args.demo4 else "stereo",
                           None if args.no_persist else SETTINGS_FILE, renderer, join_urls=links)
-    print("\n========== StereoBridge 4.0 ==========")
+    print(f"\n========== StereoBridge {APP_VERSION} ==========")
     print(f"Pairing PIN: {pin}   (kept between restarts; --new-pin makes a new one)")
     if args.host in ("127.0.0.1", "localhost"):
         print(f"PC: http://{args.host}:{args.port}")
@@ -1208,5 +1220,30 @@ def main():
     web.run_app(bridge.make_app(), host=args.host, port=args.port, print=None)
 
 
+def run() -> None:
+    """Entry point.  Double-clicking StereoBridge.exe opens a console that would vanish together with
+    any error message, so the packaged build waits for Enter before closing on failure."""
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except SystemExit as exc:
+        if FROZEN and exc.code not in (0, None):
+            _pause()
+        raise
+    except Exception as exc:                            # noqa: BLE001
+        print(f"\n[ERROR] {exc}", flush=True)
+        if FROZEN:
+            _pause()
+        raise SystemExit(1)
+
+
+def _pause() -> None:
+    try:
+        input("\n按回车键关闭窗口… (Press Enter to close)")
+    except (EOFError, OSError):
+        pass
+
+
 if __name__ == "__main__":
-    main()
+    run()

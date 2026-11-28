@@ -638,6 +638,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 
 <script>
 'use strict';
+const APP_VERSION = '4.0.0';     // must match server.APP_VERSION; a mismatch asks the user to reload
 const RATE = 48000, CAPACITY = RATE * 5;
 const ROLES = ['FL', 'FR', 'SL', 'SR', 'FC'];
 const ROLE_NAMES = {FL: '前左', FR: '前右', SL: '后左', SR: '后右', FC: '前中'};
@@ -672,7 +673,7 @@ let syncTimer = null, statsTimer = null, retryTimer = null, rafId = 0;
 let endMsg = null, ctl = null;
 let latMs = null;                // smoothed time from "buffer filled" to "sound leaves the speaker" (ms)
 let hpfOn = false, hpfNode = null, silentEl = null, resumeTimer = 0, meterTick = 0;
-let duplicates = [], tipsShown = '';
+let duplicates = [], tipsShown = '', serverVersion = null;
 const ctlLevel = {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0};
 const IDLE_HINT = '选好角色、输入配对码后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。';
 
@@ -695,7 +696,9 @@ function deviceName(){
 }
 
 function resetClock(){
-  anchorFrame = anchorMs = offsetMs = null; skewRun = 0;
+  // latestFrame too: after the PC service restarts its frame counter starts again at 0, and a stale
+  // (larger) value made the "buffer margin" read as 60000 ms on reconnected devices.
+  anchorFrame = anchorMs = offsetMs = null; skewRun = 0; latestFrame = 0;
   voices.forEach(v => { v.head = null; });
   bestRtt = Infinity; syncPending.clear(); hello = false; playing = false;
 }
@@ -983,6 +986,7 @@ function onHello(m){
   hello = true; everConnected = true; retries = 0; phase = 'live';
   if(session && /^\d{6}$/.test(session.pin)) store.set('pin', session.pin);   // next visit: no typing
   duplicates = Array.isArray(m.duplicates) ? m.duplicates.filter(x => typeof x === 'string') : [];
+  serverVersion = typeof m.version === 'string' ? m.version : null;
   if(Array.isArray(m.join)) renderJoin(m.join);
   if(m.config) applyConfig(m.config);
   clearInterval(syncTimer);
@@ -1161,6 +1165,9 @@ function render(){
 // Situations that are specific to phones/tablets, explained where the user is looking.
 function renderTips(role){
   const tips = [];
+  // The page reconnects by itself after the PC service restarts, but keeps running its old code until reloaded.
+  if(running && serverVersion && serverVersion !== APP_VERSION)
+    tips.push(`电脑上的 StereoBridge 已更新到 ${serverVersion}，这个页面还是旧版（${APP_VERSION}）。请刷新本页面以使用新版。`);
   if(running && role !== 'CONTROL'){
     if(duplicates.length)
       tips.push(`另一台设备已经在播放 ${duplicates.join(' / ')}，两台会发出同样的声音。请确认每台设备选的是不同角色。`);
