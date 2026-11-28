@@ -14,12 +14,16 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hmac
+import ipaddress
 import json
 import math
+import os
 import queue
 import re
 import secrets
 import socket
+import struct
+import sys
 import threading
 import time
 from collections import deque
@@ -29,6 +33,7 @@ from pathlib import Path
 import numpy as np
 from aiohttp import WSMsgType, web
 
+import qr
 import surround as sr
 from surround import ALL_INDEX, ALL_ROLES, ROLE_INDEX, ROLES
 
@@ -37,6 +42,29 @@ CHUNK = 960                     # 20 ms at 48 kHz
 WEB_DIR = Path(__file__).parent / "web"
 SETTINGS_FILE = Path(__file__).parent / "stereobridge-settings.json"
 PIN_FILE = Path(__file__).parent / "stereobridge-pin.txt"
+SETTINGS_VERSION = 2            # v2: devices compensate their own output latency (see web/index.html)
+
+_HIRES_TIMER = False
+
+
+def enable_high_res_timer() -> None:
+    """Windows rounds every sleep/Event.wait to the 15.6 ms system tick by default, which made the
+    20 ms audio pacing jitter by up to a tick (packets arrived in bursts).  1 ms resolution is what
+    every real-time audio application on Windows requests; it is process-wide and released at exit."""
+    global _HIRES_TIMER
+    if _HIRES_TIMER or sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.WinDLL("winmm").timeBeginPeriod(1)
+        _HIRES_TIMER = True
+    except Exception:                                   # noqa: BLE001 - best effort
+        pass
+
+
+def _dumps(obj) -> str:
+    """Compact JSON for the websocket (Chinese stays UTF-8 instead of 6-byte \\u escapes)."""
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
 def choose_pin(explicit: str | None, renew: bool, path: Path | None) -> str:
@@ -65,6 +93,16 @@ def choose_pin(explicit: str | None, renew: bool, path: Path | None) -> str:
 # (160 ms) were shorter than the phone's 450 ms buffer, so any Wi-Fi hiccup
 # longer than 160 ms dropped audio even though the phone had room to absorb it.
 QUEUE_PACKETS = 50
+# After a Wi-Fi stall the backlog of contiguous 20 ms packets is sent as one message (fewer frames,
+# fewer wake-ups on the phone).  The web page already accepts any whole number of frames per packet.
+MAX_COALESCE = 10
+
+# Automatic buffer: raise after repeated underruns (unchanged), and - new - glide back down towards
+# the value the user chose once every device has played without a glitch for STABLE_S seconds.
+STABLE_S = 60.0
+LOWER_STEP_MS = 50
+LOWER_GAP_S = 45.0
+SAVE_DELAY_S = 0.8              # settings are written at most this often (slider drags send ~12 msg/s)
 
 # PIN brute-force protection: after MAX_PIN_FAILURES wrong pairing attempts from
 # one IP within PIN_WINDOW_S seconds, that IP is refused until the window passes.
@@ -93,16 +131,19 @@ class Settings:
     def __init__(self, path: Path | None = None):
         self.path = path
         self.delay_ms = 450
+        self.delay_base = 450          # the buffer the user chose; automatic raises glide back to it
         self.auto_buffer = True
         self.gain = {r: 1.0 for r in ALL_ROLES}
         self.mute = {r: False for r in ALL_ROLES}
         self.trim = {r: 0 for r in ALL_ROLES}
         self.master = 1.0              # master volume: multiplies all four channels, keeps their balance
         self.master_mute = False
+        self.loaded_version: int | None = None     # None = no settings file was found
         self.load()
 
     def to_dict(self) -> dict:
-        return {"delay_ms": self.delay_ms, "auto_buffer": self.auto_buffer,
+        return {"version": SETTINGS_VERSION, "delay_ms": self.delay_ms, "delay_base_ms": self.delay_base,
+                "auto_buffer": self.auto_buffer,
                 "gain": dict(self.gain), "mute": dict(self.mute), "trim": dict(self.trim),
                 "master": self.master, "master_mute": self.master_mute}
 
@@ -114,23 +155,42 @@ class Settings:
         except (OSError, ValueError):
             return
         if isinstance(data, dict):
+            v = data.get("version", 1)
+            self.loaded_version = v if isinstance(v, int) else 1
             self.apply(data)
 
     def save(self) -> None:
+        self.write(self.to_dict())
+
+    def write(self, data: dict) -> None:
+        """Atomic write (temp file + rename): a crash or power cut mid-write can no longer leave a
+        truncated JSON file behind (which used to reset every setting on the next start)."""
         if not self.path:
             return
+        text = json.dumps(data, ensure_ascii=False, indent=2)
+        tmp = self.path.with_name(self.path.name + ".tmp")
         try:
-            self.path.write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), "utf-8")
+            tmp.write_text(text, "utf-8")
+            os.replace(tmp, self.path)
         except OSError:
-            pass
+            try:                                        # e.g. a sync client briefly locks the file
+                self.path.write_text(text, "utf-8")
+            except OSError:
+                pass
 
     def apply(self, obj: dict) -> set[str]:
         """Apply an untrusted update. Returns the changed groups: delay, auto, gain, mute, trim."""
         changed: set[str] = set()
         d = _num(obj.get("delay", obj.get("delay_ms")), DELAY_MIN, DELAY_MAX)
-        if d is not None and int(round(d)) != self.delay_ms:
-            self.delay_ms = int(round(d))
-            changed.add("delay")
+        if d is not None:
+            d = int(round(d))
+            if d != self.delay_ms:
+                self.delay_ms = d
+                changed.add("delay")
+            self.delay_base = d                         # a value set by hand is the new target
+        b = _num(obj.get("delay_base_ms"), DELAY_MIN, DELAY_MAX)
+        if b is not None:
+            self.delay_base = int(round(b))
         a = obj.get("auto", obj.get("auto_buffer"))
         if isinstance(a, bool) and a != self.auto_buffer:
             self.auto_buffer = a
@@ -179,6 +239,7 @@ class Peer:
     glitches: int = 0
     rtt: float | None = None
     ahead: float | None = None
+    latency: float | None = None       # device's own audio output latency (ms), reported by the page
     state: str = ""
     last_stats: float = 0.0
 
@@ -207,9 +268,25 @@ def _clean_label(text) -> str:
     return "".join(c for c in str(text or "") if c.isprintable())[:40]
 
 
+def _channel_set(role: str) -> set[str]:
+    return {"SL", "SR"} if role == "REAR" else ({role} if role in ALL_ROLES else set())
+
+
+def join_qr(urls: list[str]) -> list[dict]:
+    """[{url, rows}] for the control panel's "scan to join" card; rows are '0'/'1' strings."""
+    out = []
+    for url in urls:
+        try:
+            out.append({"url": url, "rows": qr.encode(url).rows()})
+        except ValueError:
+            out.append({"url": url, "rows": []})
+    return out
+
+
 class StereoBridge:
     def __init__(self, pin: str, demo: bool, demo_kind: str = "stereo",
-                 settings_path: Path | None = None, renderer: sr.SpatialRenderer | None = None):
+                 settings_path: Path | None = None, renderer: sr.SpatialRenderer | None = None,
+                 join_urls: list[str] | None = None):
         self.pin = pin
         self.demo = demo
         self.demo_kind = demo_kind
@@ -234,12 +311,25 @@ class StereoBridge:
         self.fc_active = False         # a dedicated front-centre device is connected
         self.gain_vec = np.ones(len(ALL_ROLES), dtype=np.float32)
         self.refresh_gain_vec()
+        # click / distortion protection on the routed 5-column stream (capture thread only)
+        self.gain_ramp = sr.GainRamp(len(ALL_ROLES))
+        self.limiter = sr.Limiter(len(ALL_ROLES))
+        self.declicker = sr.Declicker(len(ALL_ROLES))
         self.glitch_events: deque[tuple[float, int]] = deque()
         self.last_raise = 0.0
+        self.last_lower = 0.0
+        self.last_glitch_at = 0.0
         self.auto_raises = 0
+        self.auto_lowers = 0
         self.auto_note = ""
         self.cal: dict = {"status": "idle", "message": "", "detail": None}
+        if self.settings.loaded_version == 1 and any(self.settings.trim.values()):
+            self.cal["message"] = ("已升级：新版会自动补偿每台设备自身的音频输出延迟（包括蓝牙耳机/音箱）。"
+                                   "原有的声道补偿是按旧版测得的，建议重新运行一次「自动校准」。")
         self.calibrating = False
+        self.join = join_qr(join_urls or [])
+        self.started_at = time.monotonic()
+        self._save_handle: asyncio.TimerHandle | None = None
 
     # ------------------------------------------------------------------ PIN limiter
     def pin_lockout(self, ip: str) -> float:
@@ -289,17 +379,25 @@ class StereoBridge:
             if lo < hi:
                 four[lo - first_frame:hi - first_frame, inj.col] += inj.samples[lo - inj.start:hi - inj.start]
 
-    def push_samples(self, frames: np.ndarray, first_ms: float) -> None:
-        """frames: (n, source_channels) float audio straight from Windows (or the demo generator)."""
+    def push_samples(self, frames: np.ndarray, first_ms: float, gap: bool = False) -> None:
+        """frames: (n, source_channels) float audio straight from Windows (or the demo generator).
+
+        gap=True: this block does not follow the previous one seamlessly (silence was inserted, audio
+        resumed, or late blocks were dropped) - the boundary is smoothed instead of clicking.
+        """
         n = len(frames)
         if not n:
             return
         split = self.fc_active                  # a dedicated FC device plays the real centre channel
         bed = self.renderer.render(frames, self.source, split)               # FL FR SL SR
         centre = self.renderer.center(frames) if split else np.zeros(n, dtype=np.float32)
-        four = np.concatenate([bed, centre[:, None]], axis=1) * self.gain_vec   # + FC; gain / mute per channel
+        four = np.concatenate([bed, centre[:, None]], axis=1).astype(np.float32, copy=False)   # + FC
+        self.gain_ramp.process(four, self.gain_vec)          # volume / mute, ramped (no zipper clicks)
+        self.limiter.process(four)                           # turn loud peaks down instead of clipping
+        self.declicker.process(four, gap)                    # smooth pause/resume/drop boundaries
         first_frame = self.frame_cursor
         self.mix_injections(four, first_frame)                                # tests + calibration clicks
+        sr.soft_clip(four)                                   # last safety net before int16
         np.maximum(self.levels, np.abs(four).max(axis=0), out=self.levels)
         packets = sr.pack_roles(four, first_frame, first_ms)
         self.clock.update(first_frame, first_ms)
@@ -336,6 +434,7 @@ class StereoBridge:
 
     def capture(self) -> None:
         """Capture the Windows default speaker with WASAPI shared-mode loopback, all native channels."""
+        enable_high_res_timer()
         try:
             import soundcard as sc
             speaker, mic = find_loopback(sc)
@@ -437,18 +536,24 @@ class StereoBridge:
         thread = threading.Thread(target=reader, daemon=True, name="LoopbackReader")
         thread.start()
         silence = np.zeros((CHUNK, count), dtype=np.float32)
+        prev_real: list[bool | None] = [None]
 
-        def next_block() -> np.ndarray:
+        def next_block() -> tuple[np.ndarray, bool]:
+            """(block, gap): gap marks a seam that is not continuous audio (see push_samples)."""
+            dropped = False
             try:
-                block = blocks.get_nowait()
+                block, real = blocks.get_nowait(), True
             except queue.Empty:
-                return silence
-            while blocks.qsize() > 4:                         # behind real time: drop oldest, bound latency
+                block, real = silence, False
+            while real and blocks.qsize() > 4:                # behind real time: drop oldest, bound latency
                 try:
                     block = blocks.get_nowait()
+                    dropped = True
                 except queue.Empty:
                     break
-            return block
+            gap = dropped or prev_real[0] is None or real != prev_real[0]
+            prev_real[0] = real
+            return block, gap
 
         try:
             first = blocks.get(timeout=1.0)                   # normally start with real audio
@@ -470,7 +575,8 @@ class StereoBridge:
             now = time.monotonic()
             if now - next_deadline > 0.1:                     # we were stalled: do not burst to catch up
                 next_deadline = now
-            self.push_samples(next_block(), (next_deadline - CHUNK / RATE) * 1000)
+            block, gap = next_block()
+            self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
             self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
         thread.join(0.5)
 
@@ -490,47 +596,102 @@ class StereoBridge:
             except asyncio.QueueFull:
                 peer.dropped += 1
 
+    @staticmethod
+    def take_contiguous(first: bytes, q: asyncio.Queue, width: int,
+                        limit: int = MAX_COALESCE) -> tuple[bytes, bytes | None]:
+        """Join `first` with the packets queued right behind it while their frame indices continue
+        seamlessly.  Returns (message, leftover packet that did not continue, or None)."""
+        frame = struct.unpack_from("<I", first)[0]
+        nxt = (frame + (len(first) - 12) // width) & 0xFFFFFFFF
+        parts = [first]
+        while len(parts) < limit:
+            try:
+                pkt = q.get_nowait()
+            except asyncio.QueueEmpty:
+                break
+            if struct.unpack_from("<I", pkt)[0] != nxt:
+                return b"".join(parts), pkt
+            parts.append(pkt[12:])
+            nxt = (nxt + (len(pkt) - 12) // width) & 0xFFFFFFFF
+        return (first if len(parts) == 1 else b"".join(parts)), None
+
     async def sender(self, peer: Peer) -> None:
+        width = 2 * peer.channels
+        carry: bytes | None = None
         try:
             while not peer.ws.closed:
-                pkt = await peer.outgoing.get()
+                pkt = carry if carry is not None else await peer.outgoing.get()
+                carry = None
+                if not peer.outgoing.empty():                 # a backlog after a stall: one message
+                    pkt, carry = self.take_contiguous(pkt, peer.outgoing, width)
                 await peer.ws.send_bytes(pkt)
         except (asyncio.CancelledError, ConnectionResetError):
             pass
         except Exception as exc:
             print(f"[WARN] Sender stopped: {exc}", flush=True)
 
-    async def tell(self, peer: Peer, obj: dict) -> None:
+    async def tell_text(self, peer: Peer, text: str) -> None:
         try:
-            await asyncio.wait_for(peer.ws.send_json(obj), 2.0)
+            await asyncio.wait_for(peer.ws.send_str(text), 2.0)
         except Exception:
             pass
+
+    async def tell(self, peer: Peer, obj: dict) -> None:
+        await self.tell_text(peer, _dumps(obj))
 
     async def broadcast(self, peers, obj: dict) -> None:
         peers = tuple(peers)
         if peers:
-            await asyncio.gather(*(self.tell(p, obj) for p in peers))
+            text = _dumps(obj)                                # encode once, not once per device
+            await asyncio.gather(*(self.tell_text(p, text) for p in peers))
 
-    def config_payload(self, snap: bool = False) -> dict:
+    def config_payload(self, snap: bool = False, glide: bool = False) -> dict:
+        """snap: devices jump to the new timing at once (a deliberate change).  glide: they drift to it
+        at an inaudible rate instead (automatic buffer reduction)."""
         s = self.settings
         return {"type": "config", "delay": s.delay_ms, "auto": s.auto_buffer,
-                "trims": dict(s.trim), "snap": snap, "source": self.source.to_dict()}
+                "trims": dict(s.trim), "snap": snap, "glide": glide, "source": self.source.to_dict()}
 
-    async def broadcast_config(self, snap: bool = False) -> None:
-        await self.broadcast(tuple(self.clients) + tuple(self.controllers), self.config_payload(snap))
+    async def broadcast_config(self, snap: bool = False, glide: bool = False) -> None:
+        await self.broadcast(tuple(self.clients) + tuple(self.controllers), self.config_payload(snap, glide))
+
+    # ------------------------------------------------------------------ settings persistence
+    def schedule_save(self) -> None:
+        """Write settings at most every SAVE_DELAY_S, off the event loop (a slider drag used to write
+        the JSON file ~12 times per second on the loop thread - into a OneDrive-synced folder)."""
+        if self.settings.path is None:
+            return
+        if self.loop is None or not self.loop.is_running():
+            self.settings.save()
+            return
+        if self._save_handle is None:
+            self._save_handle = self.loop.call_later(SAVE_DELAY_S, self._flush_save)
+
+    def _flush_save(self) -> None:
+        self._save_handle = None
+        data = self.settings.to_dict()
+        self.loop.run_in_executor(None, self.settings.write, data)
+
+    def flush_save_now(self) -> None:
+        if self._save_handle is not None:
+            self._save_handle.cancel()
+            self._save_handle = None
+            self.settings.save()
 
     def state_payload(self) -> dict:
         now = time.monotonic()
         lv = self.levels.copy()
         self.levels[:] = 0.0
         devices = [{"id": p.ident, "role": p.role, "label": p.label, "ip": p.ip,
-                    "rtt": p.rtt, "ahead": p.ahead, "glitches": p.glitches, "state": p.state,
-                    "age": round(now - p.last_stats, 1) if p.last_stats else None}
+                    "rtt": p.rtt, "ahead": p.ahead, "latency": p.latency, "glitches": p.glitches,
+                    "state": p.state, "age": round(now - p.last_stats, 1) if p.last_stats else None}
                    for p in sorted(self.clients, key=lambda p: p.ident)]
+        red = self.limiter.reduction_db
         return {"type": "state", "source": self.source.to_dict(), "settings": self.settings.to_dict(),
                 "levels": {ch: round(float(lv[i]), 3) for i, ch in enumerate(ALL_ROLES)},
+                "limit": {ch: round(float(red[i]), 1) for i, ch in enumerate(ALL_ROLES)},
                 "devices": devices, "calibration": dict(self.cal), "demo": self.demo,
-                "auto": {"raises": self.auto_raises, "note": self.auto_note}}
+                "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers, "note": self.auto_note}}
 
     # ------------------------------------------------------------------ websocket
     async def handle_join(self, ws, request, obj: dict) -> Peer | None:
@@ -550,13 +711,21 @@ class StereoBridge:
             await ws.close()
             return None
         self.pin_failures.pop(ip, None)
+        mine = _channel_set(role)
+        # Another device already plays one of these channels: the page tells the user (a very common
+        # mistake when several phones are set up at once).  Same IP = a reconnect of the same device.
+        duplicates = sorted({ch for p in self.clients if p.ip != ip for ch in _channel_set(p.role) & mine})
         peer = Peer(ws, role, asyncio.Queue(maxsize=QUEUE_PACKETS), ident=self.next_id, ip=ip,
                     label=_clean_label(obj.get("device")))
         self.next_id += 1
         (self.controllers if peer.is_control else self.clients).add(peer)
         self.fc_active = any(p.role == "FC" for p in self.clients)
-        await ws.send_json({"type": "hello", "v": 2, "rate": RATE, "role": role, "channel": role,
-                            "channels": peer.channels, "demo": self.demo, "config": self.config_payload()})
+        hello = {"type": "hello", "v": 2, "rate": RATE, "role": role, "channel": role,
+                 "channels": peer.channels, "demo": self.demo, "config": self.config_payload(),
+                 "duplicates": duplicates}
+        if peer.is_control:
+            hello["join"] = self.join                 # only an authenticated panel gets the PIN links
+        await ws.send_json(hello)
         if peer.is_control:
             await self.tell(peer, self.state_payload())
         else:
@@ -568,20 +737,23 @@ class StereoBridge:
     def handle_stats(self, peer: Peer, obj: dict) -> None:
         peer.rtt = _num(obj.get("rtt"), 0, 60000)
         peer.ahead = _num(obj.get("ahead"), -60000, 60000)
+        peer.latency = _num(obj.get("lat"), 0, 5000)
         peer.state = _clean_label(obj.get("state"))[:24]
         g = _num(obj.get("glitches"), 0, 1e9)
+        now = time.monotonic()
         if g is not None:
             g = int(g)
             if peer.last_stats and g > peer.glitches:       # first report only sets the baseline
-                self.glitch_events.append((time.monotonic(), g - peer.glitches))
+                self.glitch_events.append((now, g - peer.glitches))
+                self.last_glitch_at = now
             peer.glitches = g
-        peer.last_stats = time.monotonic()
+        peer.last_stats = now
 
     async def handle_set(self, obj: dict) -> None:
         changed = self.settings.apply(obj)
         if not changed:
             return
-        self.settings.save()
+        self.schedule_save()
         self.refresh_gain_vec()
         if changed & {"delay", "trim"}:
             await self.broadcast_config()
@@ -591,7 +763,7 @@ class StereoBridge:
                              "master": 1.0, "master_mute": False})
         for r in ALL_ROLES:
             self.settings.mute[r] = False
-        self.settings.save()
+        self.schedule_save()
         self.refresh_gain_vec()
         await self.broadcast_config(snap=True)
 
@@ -609,7 +781,9 @@ class StereoBridge:
         return True
 
     async def handle_ws(self, request: web.Request) -> web.WebSocketResponse:
-        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=8192)
+        # compress=False: aiohttp negotiates permessage-deflate by default, i.e. zlib on every 20 ms
+        # PCM packet on the PC and inflate on the phone's main thread - CPU for almost no size gain.
+        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=8192, compress=False)
         await ws.prepare(request)
         peer: Peer | None = None
         try:
@@ -656,11 +830,13 @@ class StereoBridge:
 
     # ------------------------------------------------------------------ automatic buffer
     async def auto_buffer_tick(self, now: float | None = None) -> bool:
-        """Raise the shared buffer when devices keep underrunning. Returns True if it changed.
+        """Adapt the shared buffer to the network. Returns True if it changed.
 
         The buffer is global (all devices share it), because every device must keep the same
-        delay for the channels to stay in sync.  It only ever goes up automatically; lower it
-        by hand in the control panel when the network is calm.
+        delay for the channels to stay in sync.  Repeated underruns raise it quickly (+50 ms).
+        Once every device has played STABLE_S seconds without a glitch it glides back down in
+        50 ms steps, never below the value the user chose; devices drift to the lower delay at an
+        inaudible 0.2 % rate instead of jumping (config "glide").
         """
         now = time.monotonic() if now is None else now
         while self.glitch_events and now - self.glitch_events[0][0] > 5.0:
@@ -673,8 +849,20 @@ class StereoBridge:
             self.auto_raises += 1
             self.auto_note = f"检测到卡顿，已自动把共享缓冲提高到 {s.delay_ms} ms"
             self.glitch_events.clear()
-            s.save()
+            self.schedule_save()
             await self.broadcast_config()
+            print(f"[AUTO] {self.auto_note}", flush=True)
+            return True
+        if (s.auto_buffer and s.delay_ms > s.delay_base and self.clients and not recent
+                and now - self.last_glitch_at > STABLE_S and now - self.last_raise > STABLE_S
+                and now - self.last_lower > LOWER_GAP_S):
+            s.delay_ms = max(s.delay_base, s.delay_ms - LOWER_STEP_MS)
+            self.last_lower = now
+            self.auto_lowers += 1
+            self.auto_note = (f"网络已稳定，共享缓冲正在平滑降回 {s.delay_ms} ms"
+                              f"（你设定的是 {s.delay_base} ms）")
+            self.schedule_save()
+            await self.broadcast_config(glide=True)
             print(f"[AUTO] {self.auto_note}", flush=True)
             return True
         return False
@@ -759,7 +947,7 @@ class StereoBridge:
             mean = sum(residuals.values()) / len(residuals)
             offsets = {ch: round((r - mean) * 1000, 1) for ch, r in residuals.items()}
             self.settings.apply({"trim": new_trims})
-            self.settings.save()
+            self.schedule_save()
             await self.broadcast_config(snap=True)
             msg = "校准完成：各声道已按实测延迟对齐。"
             if missing:
@@ -781,10 +969,17 @@ class StereoBridge:
                                   "control_panels": len(self.controllers),
                                   "packets_captured": self.frames_sent, "sample_rate": RATE,
                                   "source": self.source.to_dict(),
-                                  "renderer": self.renderer.describe()})
+                                  "renderer": self.renderer.describe(),
+                                  "uptime_s": round(time.monotonic() - self.started_at),
+                                  "delay_ms": self.settings.delay_ms,
+                                  "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers},
+                                  "devices": [{"role": p.role, "state": p.state, "rtt": p.rtt,
+                                               "latency": p.latency, "glitches": p.glitches}
+                                              for p in sorted(self.clients, key=lambda p: p.ident)]})
 
     async def startup(self, app: web.Application) -> None:
         self.loop = asyncio.get_running_loop()
+        enable_high_res_timer()
         target = self.capture_forever
         if self.demo:
             target = self.generator4 if self.demo_kind == "quad" else self.generator
@@ -793,6 +988,7 @@ class StereoBridge:
         self.tasks += [asyncio.create_task(self.auto_buffer_loop()), asyncio.create_task(self.state_loop())]
 
     async def cleanup(self, app: web.Application) -> None:
+        self.flush_save_now()                         # Ctrl+C never loses the last slider move
         self.stop_flag.set()
         for t in self.tasks:
             t.cancel()
@@ -911,7 +1107,49 @@ def private_ips():
                 addresses.add(ip)
     except OSError:
         pass
-    return sorted(addresses)
+    return sorted(addresses, key=ip_rank)
+
+
+def ip_rank(ip: str) -> tuple[int, str]:
+    """Most likely phone-reachable address first: Windows Mobile Hotspot / ICS (192.168.137.x), then home
+    routers (192.168.x), then 10.x, then 172.16/12 (often Hyper-V / VPN / Docker adapters)."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return (9, ip)
+    if ip.startswith("192.168.137."):
+        return (0, ip)
+    if ip.startswith("192.168."):
+        return (1, ip)
+    if ip.startswith("10."):
+        return (2, ip)
+    if a.is_private:
+        return (3, ip)
+    return (4, ip)
+
+
+def join_urls(host: str, port: int, pin: str) -> list[str]:
+    """Links a phone can open directly (the page reads #pin=... and fills in the pairing code)."""
+    if host in ("127.0.0.1", "localhost", "::1"):
+        return []
+    ips = private_ips() if host in ("0.0.0.0", "") else [host]
+    return [f"http://{ip}:{port}/#pin={pin}" for ip in ips]
+
+
+def print_join_qr(url: str) -> None:
+    """Print a scannable QR code for `url` when the console can show block characters."""
+    try:
+        art = qr.encode(url).terminal()
+    except ValueError:
+        return
+    enc = getattr(sys.stdout, "encoding", None) or "ascii"
+    try:
+        art.encode(enc)
+    except (UnicodeEncodeError, LookupError):
+        print("(这个控制台无法显示二维码；可在电脑浏览器打开控制面板，那里也有扫码加入。)")
+        return
+    print("用手机相机扫码直接打开（已带配对码）：")
+    print(art)
 
 
 def main():
@@ -943,8 +1181,9 @@ def main():
     pin = choose_pin(args.pin, args.new_pin, None if args.no_persist else PIN_FILE)
     renderer = sr.ChannelBedRenderer(center_mix=not args.no_center_mix, lfe_mix=args.lfe_mix,
                                      fold_side=not args.no_side_fold)
+    links = join_urls(args.host, args.port, pin)
     bridge = StereoBridge(pin, demo, "quad" if args.demo4 else "stereo",
-                          None if args.no_persist else SETTINGS_FILE, renderer)
+                          None if args.no_persist else SETTINGS_FILE, renderer, join_urls=links)
     print("\n========== StereoBridge 4.0 ==========")
     print(f"Pairing PIN: {pin}   (kept between restarts; --new-pin makes a new one)")
     if args.host in ("127.0.0.1", "localhost"):
@@ -957,6 +1196,8 @@ def main():
     else:
         # Bound to one interface only: 127.0.0.1 would NOT work, the PC's browser must use this address too.
         print(f"PC and phones: http://{args.host}:{args.port}")
+    if links:
+        print_join_qr(links[0])
     if args.demo4:
         print("Demo audio mode: 4 independent test tones (FL 440 / FR 660 / SL 880 / SR 1320 Hz)")
     elif args.demo:

@@ -112,13 +112,18 @@ HOOK = """() => {
 }"""
 
 
+IPHONE_UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 "
+             "(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1")
+
+
 class Device:
-    def __init__(self, browser, bridge, name, role, ip, width=430, height=1000):
+    def __init__(self, browser, bridge, name, role, ip, width=430, height=1000, user_agent=None):
         self.browser, self.bridge, self.name, self.role, self.ip = browser, bridge, name, role, ip
-        self.errors, self.size = [], {"width": width, "height": height}
+        self.errors, self.size, self.user_agent = [], {"width": width, "height": height}, user_agent
 
     async def open(self, pin="123456", connect=True):
-        self.ctx = await self.browser.new_context(viewport=self.size)
+        kw = {"user_agent": self.user_agent} if self.user_agent else {}
+        self.ctx = await self.browser.new_context(viewport=self.size, **kw)
         self.page = await self.ctx.new_page()
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
@@ -477,9 +482,64 @@ async def scenario_stereo(browser):
     if SHOTS:
         await rear.page.screenshot(path=str(SHOTS / "rear_stereo_warning.png"), full_page=True)
         await ctl.page.screenshot(path=str(SHOTS / "control_stereo_warning.png"), full_page=True)
-    errs = {d.name: d.errors for d in (fl, fr, rear, ctl) if d.errors}
+
+    # ---- iteration: automation and mobile behaviour
+    await asyncio.sleep(1.2)
+    lats = [p.latency for p in b.clients]
+    stat = await ctl.ev("()=>cards.FL.stat.textContent")
+    check("每台设备上报自身输出延迟，控制面板显示", all(v is not None for v in lats) and "输出 " in stat and "输出 —" not in stat,
+          f"{lats} | {stat}")
+    dup = Device(browser, b, "Pixel", "FL", "10.2.0.9")
+    await dup.open()
+    dup_ok = await wait_for(lambda: dup.ev("()=>$('tips').textContent.includes('另一台设备已经在播放 FL')"), 8)
+    check("第二台设备也选 FL 时，页面提示角色重复", dup_ok, await dup.text("#panel"))
+    await dup.ctx.close()
+
+    hpf = await fl.ev("()=>{const h=$('hpf');h.checked=true;h.dispatchEvent(new Event('change'));"
+                      "return !!hpfNode && __conn.some(c=>c.to==='BiquadFilterNode')}")
+    check("开启低音保护后，输出经过高通滤波器", hpf)
+    await fl.ev("()=>{const h=$('hpf');h.checked=false;h.dispatchEvent(new Event('change'))}")
+    still = await wait_for(lambda: _is(fl, "播放中"), 5)
+    check("切换低音保护不中断播放", still, await fl.pill())
+
+    # automatic buffer reduction: devices drift to the lower delay instead of jumping
+    b.settings.delay_ms = 500
+    await b.broadcast_config(snap=True)
+    await asyncio.sleep(2.0)
+    b.settings.delay_base, b.settings.auto_buffer = 450, True
+    b.glitch_events.clear()
+    b.last_glitch_at = b.last_raise = b.last_lower = time.monotonic() - 1000
+    g0 = await fr.ev("()=>glitches")
+    lowered = await b.auto_buffer_tick()
+    b.settings.auto_buffer = False
+    glide = await fr.ev("()=>({delay: delayMs, glide: voices[0].glide})")
+    c1 = await fr.capture(1.0)
+    await asyncio.sleep(2.0)
+    c2 = await fr.capture(1.0)
+    shift = frame_offset_ms(c2) - frame_offset_ms(c1)
+    g1 = await fr.ev("()=>glitches")
+    check("网络稳定后共享缓冲自动回落，设备平滑过渡（不跳变、不卡顿）",
+          lowered and glide["delay"] == 450 and glide["glide"] and 1.5 < shift < 15 and g1 == g0,
+          f"lowered={lowered} {glide} shift={shift:.1f} ms glitches {g0}->{g1}")
+
+    # a phone: iPhone user agent
+    mob = Device(browser, b, "iPhone", "FC", "10.2.0.8", 390, 844, user_agent=IPHONE_UA)
+    await mob.open()
+    await wait_for(lambda: _is(mob, "无中置信号"), 10)
+    await wait_for(lambda: mob.ev("()=>!!silentEl && !silentEl.paused"), 5)
+    info = await mob.ev("()=>({buf: node && node.bufferSize, silent: !!silentEl && !silentEl.paused, "
+                        "hpf: $('hpf').checked && !!hpfNode, tips: $('tips').textContent})")
+    check("手机：更大的音频缓冲、媒体播放会话、默认低音保护，并给出 iPhone 提示",
+          info["buf"] == 4096 and info["silent"] and info["hpf"] and "静音开关" in info["tips"], str(info)[:160])
+    if SHOTS:
+        await mob.page.screenshot(path=str(SHOTS / "phone_iphone_fc.png"), full_page=True)
+    await mob.page.click("#connect")
+    released = await mob.ev("()=>silentEl.paused")
+    check("手机停止播放后释放媒体会话", released)
+
+    errs = {d.name: d.errors for d in (fl, fr, rear, ctl, dup, mob) if d.errors}
     check("场景 2 页面没有 JavaScript 错误", not errs, str(errs)[:200])
-    for d in (fl, fr, rear, ctl):
+    for d in (fl, fr, rear, ctl, mob):
         await d.ctx.close()
     await b.cleanup(None)
 

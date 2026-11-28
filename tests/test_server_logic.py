@@ -184,7 +184,8 @@ def test_gain_mute_clamp_and_untrusted_input():
         assert s.trim["FL"] == srv.TRIM_LIMIT and s.trim["FR"] == 0
         assert s.delay_ms == srv.DELAY_MAX
         await push(b, const_block(4))
-        assert abs(int(decode(fl.audio()[-1])[2][0]) - int(0.1 * 0.5 * 32767)) <= 1
+        # the new gain is reached within 5 ms (ramped, no click), so check the end of the block
+        assert abs(int(decode(fl.audio()[-1])[2][-1]) - int(0.1 * 0.5 * 32767)) <= 1
         sr_peer, _ = await connect(b, "10.0.4.3", "SR")
         await push(b, const_block(4))
         assert not decode(sr_peer.audio()[-1])[2].any()          # muted

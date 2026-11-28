@@ -29,13 +29,14 @@ NEXT_TRANSPORT: contextvars.ContextVar = contextvars.ContextVar("sb_transport", 
 class WebSocketResponse:
     """transport must provide: send(str|bytes) coroutine/func and close() coroutine/func."""
 
-    def __init__(self, heartbeat=None, max_msg_size=None):
+    def __init__(self, heartbeat=None, max_msg_size=None, compress=True, **_ignored):
         self.closed = False
         self.transport = NEXT_TRANSPORT.get()
         if self.transport is not None:
             self.transport.ws = self          # lets a test feed messages into this socket
         self.inbox: asyncio.Queue = asyncio.Queue()
         self.max_msg_size = max_msg_size
+        self.compress = compress
 
     async def prepare(self, request):
         return self
@@ -66,6 +67,9 @@ class WebSocketResponse:
 
     async def send_json(self, obj):
         await self._send(json.dumps(obj))
+
+    async def send_str(self, text):
+        await self._send(str(text))
 
     async def send_bytes(self, data):
         await self._send(bytes(data))

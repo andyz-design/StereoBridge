@@ -88,8 +88,9 @@ def run_capture(monkeypatch, channels, run_for=0.3, **kw):
 
 
 def rear_values(packet):
+    # last frame of the packet: the stream's first few ms are faded in (no click when capture starts)
     pcm = np.frombuffer(packet["REAR"][12:], dtype="<i2")
-    return int(pcm[0]), int(pcm[1])
+    return int(pcm[-2]), int(pcm[-1])
 
 
 @pytest.mark.parametrize("channels,layout,real", [(2, "stereo", False), (4, "quad", True),
@@ -107,7 +108,7 @@ def test_stereo_device_gives_silent_rear(monkeypatch):
     b, _ = run_capture(monkeypatch, 2)
     sl, sr_ = rear_values(b.loop.packets[0])
     assert sl == 0 and sr_ == 0
-    fl = np.frombuffer(b.loop.packets[0]["FL"][12:], dtype="<i2")[0]
+    fl = np.frombuffer(b.loop.packets[0]["FL"][12:], dtype="<i2")[-1]
     assert abs(int(fl) - int(0.1 * 32767)) <= 1
 
 

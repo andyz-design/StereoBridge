@@ -323,7 +323,16 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .meter{flex:1}
 .meter i,.vu i{display:block;height:100%;width:100%;transform-origin:left center;transform:scaleX(0);background:var(--ok);will-change:transform}
 #msg{margin-top:var(--s3);font-size:14px;color:var(--text);min-height:44px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;margin:var(--s4) 0 0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--line)}
+.tips{list-style:none;margin:var(--s4) 0 0;padding:0;display:grid;gap:var(--s2)}
+.tips li{position:relative;padding:var(--s3) var(--s3) var(--s3) 36px;border-radius:var(--r-sm);background:var(--surface-2);
+  border:1px solid var(--line);font-size:13px;line-height:1.6;color:var(--text-2)}
+.tips li::before{content:"";position:absolute;left:12px;top:14px;width:16px;height:16px;background:var(--accent);
+  -webkit-mask:var(--ic-wave) center/contain no-repeat;mask:var(--ic-wave) center/contain no-repeat}
+.join-card .join-body{display:grid;grid-template-columns:minmax(0,180px) 1fr;gap:var(--s5);align-items:center}
+.join-qr{width:100%;max-width:180px;aspect-ratio:1;border-radius:var(--r-sm);display:block}
+.join-list{list-style:none;margin:var(--s3) 0 0;padding:0;font:500 12px/1.8 var(--font-mono);color:var(--text-2);word-break:break-all}
+@media (max-width:599px){.join-card .join-body{grid-template-columns:1fr}.join-qr{max-width:220px;margin:0 auto}}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;margin:var(--s4) 0 0;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--line)}
 .stats div{background:var(--surface-2);padding:var(--s3) var(--s2);min-width:0}
 .stats dt{font-size:11px;color:var(--text-3);white-space:nowrap;letter-spacing:.02em}
 .stats dd{margin:4px 0 0;font:600 15px/1.2 var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
@@ -454,6 +463,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none"/></symbol>
   <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="none"/><path d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a7.8 7.8 0 0 1 0 11" fill="none"/></symbol>
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 8h15l-3.5-3.5M21 16H6l3.5 3.5" fill="none"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" fill="none"/><rect x="14" y="3" width="7" height="7" fill="none"/><rect x="3" y="14" width="7" height="7" fill="none"/><path d="M14 14h3v3M21 14v7h-4M14 21v-1" fill="none"/></symbol>
   <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none"/><path d="M12 11v5.5M12 7.6v.4" fill="none"/></symbol>
 </svg>
 
@@ -542,7 +552,10 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
           <div class="row" style="margin-top:var(--s6)"><label for="trim">同步微调（仅本设备）</label><output id="trimValue" for="trim">0 ms</output></div>
           <input id="trim" type="range" min="-300" max="300" step="1" value="0">
           <div class="chips"><button type="button" class="chip" id="trimReset"><svg class="ico" aria-hidden="true"><use href="#i-reset"/></svg>归零</button></div>
-          <p class="hint">两台设备听起来对不齐时，把声音偏早的那一台调大（更晚播放），每次 20–50 ms。更方便的是在控制面板里点「自动校准」，或为每个声道单独调整。</p>
+          <p class="hint">两台设备听起来对不齐时，把声音偏早的那一台调大（更晚播放），每次 20–50 ms。更方便的是在控制面板里点「自动校准」，或为每个声道单独调整。每台设备自身的输出延迟（包括蓝牙）已自动补偿。</p>
+
+          <label class="inline" style="margin-top:var(--s5)"><input type="checkbox" class="toggle" id="hpf"> 低音保护（减少小喇叭破音）</label>
+          <p class="hint">滤掉手机 / 平板喇叭放不出来的重低音（120 Hz 以下），避免喇叭被推到失真。手机和平板默认开启；接了蓝牙音箱或耳机想保留低音时可以关掉。</p>
         </div>
       </details>
 
@@ -564,8 +577,10 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
           <div><dt>声道</dt><dd id="stCh">—</dd></div>
           <div><dt>往返延迟</dt><dd id="stRtt">—</dd></div>
           <div><dt>缓冲余量</dt><dd id="stBuf">—</dd></div>
+          <div><dt>输出延迟</dt><dd id="stLat">—</dd></div>
           <div><dt>卡顿</dt><dd id="stGlitch">—</dd></div>
         </dl>
+        <ul id="tips" class="tips" hidden aria-live="polite"></ul>
       </section>
 
       <div id="srcBanner" class="banner" hidden role="status"></div>
@@ -591,7 +606,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
         <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-sync"/></svg><h2>同步与测试</h2></div>
         <div class="row"><label for="ctlDelay">共享播放缓冲</label><output id="ctlDelayValue" for="ctlDelay">450 ms</output></div>
         <input id="ctlDelay" type="range" min="220" max="1200" step="10" value="450">
-        <label class="inline"><input type="checkbox" class="toggle" id="ctlAuto" checked> 自动缓冲（持续卡顿时自动加大缓冲，只加不减）</label>
+        <label class="inline"><input type="checkbox" class="toggle" id="ctlAuto" checked> 自动缓冲（持续卡顿时自动加大；网络稳定 1 分钟后平滑降回你设定的值）</label>
         <p id="autoNote" role="status"></p>
         <div class="chips">
           <button type="button" class="chip" id="ctlTestAll"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>依次测试所有声道</button>
@@ -603,6 +618,16 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
       </div>
     </div>
     <div class="ctl-grid" id="ctlGrid"></div>
+    <div id="joinCard" class="card join-card" hidden>
+      <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-qr"/></svg><h2>扫码加入</h2></div>
+      <div class="join-body">
+        <svg id="joinQr" class="join-qr" role="img" aria-label="加入链接的二维码（已包含配对码）"></svg>
+        <div>
+          <p>用手机相机扫描这个二维码，直接打开播放页面，配对码已自动填好，只需选角色并点开始。电脑启动服务的黑色窗口里也有同一个二维码。</p>
+          <ul id="joinList" class="join-list"></ul>
+        </div>
+      </div>
+    </div>
   </section>
 
   <footer class="foot">
@@ -619,6 +644,13 @@ const ROLE_NAMES = {FL: '前左', FR: '前右', SL: '后左', SR: '后右', FC: 
 const ROLE_SHORT = {FL: 'FL', FR: 'FR', SL: 'SL', SR: 'SR', REAR: 'SL+SR', CONTROL: '面板'};
 const LAYOUT_NAMES = {quad: '4.0（四声道）', '5.1': '5.1', '7.1': '7.1', stereo: '立体声', mono: '单声道'};
 const $ = (id) => document.getElementById(id);
+const UA = navigator.userAgent || '';
+const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
+const IS_MOBILE = IS_IOS || /Android|Mobile|HarmonyOS/.test(UA);
+// Phones get a bigger ScriptProcessor buffer: a 2048-frame (43 ms) buffer underruns - crackles - as soon as
+// a low-end phone's main thread is busy for a moment.  The extra delay is compensated (see audibleDelay).
+const BUFFER_SIZE = IS_MOBILE ? 4096 : 2048;
+const ROLE_LABEL = {FL: '前左 FL', FR: '前右 FR', FC: '前中 FC', SL: '后左 SL', SR: '后右 SR', REAR: '后置立体声', CONTROL: '控制面板'};
 const store = {
   get(k, d){ try{ const v = localStorage.getItem('sb.' + k); return v === null ? d : v; }catch{ return d; } },
   set(k, v){ try{ localStorage.setItem('sb.' + k, String(v)); }catch{} }
@@ -638,6 +670,9 @@ let delayMs = 450, swapLR = false, autoBuf = true, source = null, lastLabel = ''
 let trims = {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0}, trimShown = 0;
 let syncTimer = null, statsTimer = null, retryTimer = null, rafId = 0;
 let endMsg = null, ctl = null;
+let latMs = null;                // smoothed time from "buffer filled" to "sound leaves the speaker" (ms)
+let hpfOn = false, hpfNode = null, silentEl = null, resumeTimer = 0, meterTick = 0;
+let duplicates = [], tipsShown = '';
 const ctlLevel = {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0};
 const IDLE_HINT = '选好角色、输入配对码后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。';
 
@@ -667,19 +702,48 @@ function resetClock(){
 function resetAll(){
   rings[0].fill(0); rings[1].fill(0); ids.fill(0); latestFrame = 0;
   packets = glitches = 0; lastGlitchAt = lastPacketAt = 0; peak = level = 0; retries = 0;
+  latMs = null; duplicates = [];
   endMsg = null; resetClock();
 }
 
 // ---- audio ----
+// 4-point Catmull-Rom interpolation.  Phones often run at 44.1 kHz and the playhead is fractional; the old
+// linear interpolation dulled the treble and added audible aliasing ("fizz") on such devices.
 function sampleAt(arr, frame){
   const i = Math.floor(frame);
   if(i < 0) return null;
   const at = i % CAPACITY;
   if(ids[at] !== ((i + 1) >>> 0)) return null;
-  const next = i + 1, at2 = next % CAPACITY;
-  if(ids[at2] !== ((next + 1) >>> 0)) return arr[at];
-  const frac = frame - i;
-  return arr[at] + (arr[at2] - arr[at]) * frac;
+  const at2 = (i + 1) % CAPACITY;
+  if(ids[at2] !== ((i + 2) >>> 0)) return arr[at];
+  const t = frame - i, y1 = arr[at], y2 = arr[at2];
+  if(t === 0) return y1;
+  const at0 = (i + CAPACITY - 1) % CAPACITY, at3 = (i + 2) % CAPACITY;
+  const y0 = (i >= 1 && ids[at0] === (i >>> 0)) ? arr[at0] : y1;
+  const y3 = ids[at3] === ((i + 3) >>> 0) ? arr[at3] : y2;
+  const c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+  return ((c3 * t + c2) * t + c1) * t + y1;
+}
+
+// When will the buffer being filled right now actually be heard?  Every phone/tablet has its own output
+// path (Android audio stack, Bluetooth headphones: 100-300 ms).  Aiming the playhead at the moment the
+// sound leaves the speaker lines devices up automatically, before any microphone calibration.
+function audibleDelay(e){
+  let ms = null;
+  try{
+    if(typeof e.playbackTime === 'number'){
+      if(ctx.getOutputTimestamp){
+        const ts = ctx.getOutputTimestamp();
+        if(ts && ts.performanceTime > 0 && ts.contextTime > 0)
+          ms = ts.performanceTime + (e.playbackTime - ts.contextTime) * 1000 - performance.now();
+      }
+      if(ms === null) ms = (e.playbackTime - ctx.currentTime) * 1000 + (ctx.outputLatency || ctx.baseLatency || 0) * 1000;
+    }
+  }catch{ ms = null; }
+  if(ms === null || !isFinite(ms)) return latMs === null ? 0 : latMs;
+  ms = clamp(ms, 0, 800);
+  latMs = latMs === null ? ms : latMs + (ms - latMs) * 0.05;   // smoothed: the playhead must not wobble
+  return latMs;
 }
 
 function processAudio(e){
@@ -688,8 +752,8 @@ function processAudio(e){
   o0.fill(0); o1.fill(0);
   playing = false;
   if(!hello || anchorFrame === null || offsetMs === null || !ctx || !voices.length) return;
-  const n = o0.length, step = RATE / ctx.sampleRate;
-  const serverTime = performance.now() + offsetMs;
+  const n = o0.length, step = RATE / ctx.sampleRate, scale = n / 2048;
+  const serverTime = performance.now() + offsetMs + audibleDelay(e);
   let missingAny = false, allLive = true, enough = true, pk = 0;
   for(const v of voices){
     if(!v.buf || v.buf.length !== n) v.buf = new Float32Array(n);
@@ -697,24 +761,36 @@ function processAudio(e){
     const desired = anchorFrame + (serverTime - targetDelay - anchorMs) * RATE / 1000;
     // Keeping devices aligned: a head more than 60 ms off (e.g. after a main-thread stall, which
     // plays late and would otherwise take minutes to creep back) jumps straight to the target;
-    // 8-60 ms errors are closed quickly (<= 24 frames per block); small ones (clock drift, timing
-    // jitter) only gently (<= 4 frames per block) so the pitch does not wobble.
-    if(v.head === null || Math.abs(v.head - desired) > 2880) v.head = desired;
+    // 8-60 ms errors are closed quickly (<= 24 frames per 2048-frame block); small ones (clock drift,
+    // timing jitter) only gently (<= 4 frames per block) so the pitch does not wobble.  An automatic
+    // buffer reduction ("glide") is followed at <= 0.2 % speed: inaudible, no jump.
+    let seam = false;
+    if(v.head === null || Math.abs(v.head - desired) > 2880){ v.head = desired; v.glide = false; seam = true; }
     else{
-      const err = desired - v.head, lim = Math.abs(err) > 384 ? 24 : 4;
+      const err = desired - v.head, ae = Math.abs(err);
+      let lim = (ae > 384 ? 24 : 4) * scale;
+      if(v.glide){ lim = Math.min(lim, n * 0.002); if(ae < 48) v.glide = false; }
       v.head += clamp(err * 0.045, -lim, lim);
     }
     const live = v.head >= anchorFrame;
-    let missing = 0;
+    let missing = 0, corr = v.corr || 0, last = v.last || 0, gone = !!v.gone;
     const b = v.buf;
     for(let i = 0; i < n; i++){
       const pos = v.head + i * step;
       const s = sampleAt(v.ring, pos);
-      if(s === null){ b[i] = 0; if(pos >= anchorFrame) missing++; continue; }
-      b[i] = s;
-      const a = s < 0 ? -s : s;
-      if(a > pk) pk = a;
+      const miss = s === null;
+      if(miss && pos >= anchorFrame) missing++;
+      const val = miss ? 0 : s;
+      // De-click: at a seam (data gap starts or ends, playhead jumped) the step between the last sample
+      // played and the new one decays over a few ms instead of being played as a click.
+      if(miss !== gone || seam){ corr = last - val; gone = miss; seam = false; }
+      const out = val + corr;
+      corr *= 0.992;
+      if(corr < 1e-7 && corr > -1e-7) corr = 0;
+      b[i] = out; last = out;
+      if(!miss){ const a = val < 0 ? -val : val; if(a > pk) pk = a; }
     }
+    v.corr = corr; v.last = last; v.gone = gone;
     v.head += n * step;
     if(missing > 0) missingAny = true;
     if(!live) allLive = false;
@@ -763,13 +839,82 @@ function openAudio(){
   // Create and resume inside a tap handler (required by iOS Safari).
   try{ ctx = new AC({latencyHint: 'interactive', sampleRate: RATE}); }
   catch{ ctx = new AC({latencyHint: 'interactive'}); }
-  node = ctx.createScriptProcessor(2048, 0, 2); // legacy fallback: works over plain HTTP on LAN
+  node = ctx.createScriptProcessor(BUFFER_SIZE, 0, 2); // legacy fallback: works over plain HTTP on LAN
   node.onaudioprocess = processAudio;
-  node.connect(ctx.destination);
-  ctx.onstatechange = render;
+  connectOutput();
+  ctx.onstatechange = () => {
+    render();
+    // phone call, Siri, another app took the audio: keep trying to come back instead of staying silent
+    if(running && ctx && ctx.state !== 'running' && ctx.state !== 'closed') scheduleResume();
+  };
   ctx.resume().catch(() => {});
 }
-function resumeAudio(){ if(ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+// Bass protection: phone/tablet speakers cannot reproduce deep bass; driving them with it only makes them
+// distort ("破音").  A 120 Hz high-pass in front of the output removes what they cannot play anyway.
+function connectOutput(){
+  if(!ctx || !node) return;
+  try{ node.disconnect(); }catch{}
+  if(hpfNode){ try{ hpfNode.disconnect(); }catch{} hpfNode = null; }
+  if(hpfOn){
+    hpfNode = ctx.createBiquadFilter();
+    hpfNode.type = 'highpass'; hpfNode.frequency.value = 120; hpfNode.Q.value = 0.707;
+    node.connect(hpfNode); hpfNode.connect(ctx.destination);
+  }else node.connect(ctx.destination);
+}
+function scheduleResume(){
+  if(resumeTimer) return;
+  resumeTimer = setTimeout(() => {
+    resumeTimer = 0;
+    if(!running || !ctx || ctx.state === 'running' || ctx.state === 'closed') return;
+    resumeAudio();
+    scheduleResume();
+  }, 1000);
+}
+function resumeAudio(){
+  if(ctx && ctx.state !== 'running') ctx.resume().catch(() => {});
+  if(running && silentEl && silentEl.paused){ const p = silentEl.play(); if(p && p.catch) p.catch(() => {}); }
+}
+
+// ---- mobile audio session ----
+// iPhone: Web Audio follows the ring/silent switch unless the page plays as media.  Safari 17 exposes
+// navigator.audioSession; older iOS switches to the "playback" category when an <audio> element plays.
+// The same looping (silent) element gives Android/iOS a lock-screen / notification control and makes the
+// system treat the page as a media player rather than a background tab.
+function silentWavUrl(){
+  const n = 8000, buf = new ArrayBuffer(44 + n), v = new DataView(buf);
+  const w = (o, s) => { for(let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true);
+  w(36, 'data'); v.setUint32(40, n, true);
+  for(let i = 0; i < n; i++) v.setUint8(44 + i, 128);               // 8-bit PCM silence
+  return URL.createObjectURL(new Blob([buf], {type: 'audio/wav'}));
+}
+function holdAudioSession(role){
+  try{ if(navigator.audioSession) navigator.audioSession.type = 'playback'; }catch{}
+  if(!IS_MOBILE || role === 'CONTROL') return;
+  try{
+    if(!silentEl){
+      silentEl = new Audio(silentWavUrl());
+      silentEl.loop = true; silentEl.preload = 'auto'; silentEl.setAttribute('playsinline', '');
+    }
+    const p = silentEl.play(); if(p && p.catch) p.catch(() => {});
+  }catch{}
+  try{
+    if('mediaSession' in navigator && window.MediaMetadata){
+      navigator.mediaSession.metadata = new MediaMetadata({title: 'StereoBridge · ' + (ROLE_LABEL[role] || role),
+                                                          artist: '多设备环绕声', album: 'StereoBridge 4.0'});
+      navigator.mediaSession.playbackState = 'playing';
+      for(const a of ['pause', 'stop']){
+        try{ navigator.mediaSession.setActionHandler(a, () => { if(running) stop(); }); }catch{}
+      }
+    }
+  }catch{}
+}
+function releaseAudioSession(){
+  if(silentEl){ try{ silentEl.pause(); }catch{} }
+  try{ if('mediaSession' in navigator) navigator.mediaSession.playbackState = 'none'; }catch{}
+}
 
 async function lockScreen(){
   try{
@@ -837,6 +982,8 @@ function onHello(m){
   resetClock();                // PC clock and frame counter are re-learned on every (re)connect
   hello = true; everConnected = true; retries = 0; phase = 'live';
   if(session && /^\d{6}$/.test(session.pin)) store.set('pin', session.pin);   // next visit: no typing
+  duplicates = Array.isArray(m.duplicates) ? m.duplicates.filter(x => typeof x === 'string') : [];
+  if(Array.isArray(m.join)) renderJoin(m.join);
   if(m.config) applyConfig(m.config);
   clearInterval(syncTimer);
   for(let i = 0; i < 5; i++) setTimeout(askSync, i * 120);
@@ -883,7 +1030,7 @@ function bufferAhead(){
 function sendStats(){
   if(!hello || !voices.length) return;
   send({type: 'stats', rtt: offsetMs === null ? null : Math.round(bestRtt * 10) / 10,
-        ahead: bufferAhead(), glitches, state: lastLabel});
+        ahead: bufferAhead(), lat: latMs === null ? null : Math.round(latMs), glitches, state: lastLabel});
 }
 
 // ---- shared configuration pushed by the server ----
@@ -910,7 +1057,10 @@ function applyConfig(c){
   // any change of >= 5 ms to a channel this device plays makes that voice jump to the new position.
   const jump = new Set(c.snap ? voices.map(v => v.ch) : []);
   if(typeof c.delay === 'number'){
-    if(Math.abs(c.delay - delayMs) >= 5) voices.forEach(v => jump.add(v.ch));
+    if(Math.abs(c.delay - delayMs) >= 5){
+      if(c.glide && !c.snap) voices.forEach(v => { v.glide = true; });   // automatic reduction: drift, no jump
+      else voices.forEach(v => jump.add(v.ch));
+    }
     delayMs = c.delay; showDelay();
   }
   if(typeof c.auto === 'boolean'){ autoBuf = c.auto; $('ctlAuto').checked = autoBuf; }
@@ -1002,15 +1152,44 @@ function render(){
   setText($('stRtt'), running && offsetMs !== null ? Math.round(bestRtt) + ' ms' : '—');
   const ahead = bufferAhead();
   setText($('stBuf'), ahead === null ? '—' : ahead + ' ms');
+  setText($('stLat'), running && voices.length && latMs !== null ? Math.round(latMs) + ' ms' : '—');
   setText($('stGlitch'), running ? String(glitches) : '—');
   renderBanner();
+  renderTips(role);
+}
+
+// Situations that are specific to phones/tablets, explained where the user is looking.
+function renderTips(role){
+  const tips = [];
+  if(running && role !== 'CONTROL'){
+    if(duplicates.length)
+      tips.push(`另一台设备已经在播放 ${duplicates.join(' / ')}，两台会发出同样的声音。请确认每台设备选的是不同角色。`);
+    // only the part beyond this page's own buffer says something about the device (e.g. Bluetooth)
+    const own = node && ctx ? node.bufferSize / ctx.sampleRate * 1000 : 0;
+    if(latMs !== null && latMs - own > 120)
+      tips.push(`这台设备的音频输出延迟约 ${Math.round(latMs)} ms（连接蓝牙耳机/音箱时常见），已自动补偿，不影响其他设备同步。`);
+    if(IS_IOS)
+      tips.push('iPhone / iPad：已切换为媒体播放模式，静音开关打开时也能出声。锁屏或切到其他 App 后 Safari 仍可能暂停，回到本页会自动恢复。');
+    else if(IS_MOBILE)
+      tips.push('通知栏 / 锁屏会显示 StereoBridge 播放控制。若锁屏后被系统省电策略暂停，回到本页会自动恢复；也可在系统设置里允许浏览器后台运行。');
+    if(hpfOn) tips.push('已开启低音保护（高级设置里可关闭）：小喇叭不再被重低音推到破音。');
+  }
+  const key = tips.join('\n');
+  if(key === tipsShown) return;
+  tipsShown = key;
+  const ul = $('tips');
+  ul.textContent = '';
+  for(const t of tips){ const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); }
+  ul.hidden = !tips.length;
 }
 function showEnd(cls, label, hint){ endMsg = {cls, label, hint}; render(); }
 
 function frameLoop(){
   if(!running) return;
-  level = Math.max(peak, level * 0.88); peak = 0;
-  $('meterBar').style.transform = `scaleX(${Math.min(1, Math.sqrt(level))})`;
+  if((++meterTick & 1) === 0){            // ~30 fps is plenty for a meter; halves main-thread work on phones
+    level = Math.max(peak, level * 0.77); peak = 0;
+    $('meterBar').style.transform = `scaleX(${Math.min(1, Math.sqrt(level))})`;
+  }
   rafId = requestAnimationFrame(frameLoop);
 }
 function updateRoleUI(){
@@ -1037,11 +1216,13 @@ function setControls(on){
 
 function cleanUp(){
   running = false; phase = 'idle'; hello = false; playing = false;
-  clearInterval(syncTimer); clearInterval(statsTimer); clearTimeout(retryTimer);
+  clearInterval(syncTimer); clearInterval(statsTimer); clearTimeout(retryTimer); clearTimeout(resumeTimer);
   cancelAnimationFrame(rafId);
-  syncTimer = statsTimer = retryTimer = null;
+  syncTimer = statsTimer = retryTimer = null; resumeTimer = 0;
   if(socket){ const old = socket; socket = null; old.onclose = null; old.onmessage = null; try{ old.close(1000, 'bye'); }catch{} }
   if(node){ node.onaudioprocess = null; try{ node.disconnect(); }catch{} node = null; }
+  if(hpfNode){ try{ hpfNode.disconnect(); }catch{} hpfNode = null; }
+  releaseAudioSession();
   if(ctx){ const old = ctx; ctx = null; old.onstatechange = null; old.close().catch(() => {}); }
   if(wakeLock){ Promise.resolve(wakeLock.release()).catch(() => {}); wakeLock = null; }
   ctl = null;
@@ -1065,6 +1246,7 @@ function start(){
   }
   session = {pin, role};
   running = true; everConnected = false; phase = 'connecting';
+  holdAudioSession(role);               // inside the tap: iOS only allows media playback from a gesture
   setControls(true);
   updateRoleUI();
   lockScreen();
@@ -1150,9 +1332,26 @@ $('spkL').addEventListener('click', () => speakerTest(0));
 $('spkR').addEventListener('click', () => speakerTest(1));
 $('sysSL').addEventListener('click', () => systemTest('SL'));
 $('sysSR').addEventListener('click', () => systemTest('SR'));
+// The left/right choice is remembered per screen orientation: turning the tablet round (landscape ->
+// reverse landscape) swaps its physical speakers on many models, and the right setting comes back by itself.
+function orientationKey(){
+  try{ if(screen.orientation && screen.orientation.type) return screen.orientation.type; }catch{}
+  return typeof window.orientation === 'number' ? 'deg' + window.orientation : 'default';
+}
 $('swapLR').addEventListener('change', () => {
-  swapLR = $('swapLR').checked; store.set('swap', swapLR ? 1 : 0); showSwap();
+  swapLR = $('swapLR').checked; store.set('swap', swapLR ? 1 : 0); store.set('swap.' + orientationKey(), swapLR ? 1 : 0); showSwap();
   tabletMsg(swapLR ? '已交换左右：现在 SL 从右侧、SR 从左侧播放。' : '已恢复：SL 从左侧、SR 从右侧播放。');
+});
+function onOrientation(){
+  const saved = store.get('swap.' + orientationKey(), null);
+  if(saved === null || (saved === '1') === swapLR) return;
+  swapLR = saved === '1'; $('swapLR').checked = swapLR; showSwap();
+  tabletMsg('屏幕方向变了：已自动换回这个方向上次使用的左右设置' + (swapLR ? '（已交换）。' : '（正常）。'));
+}
+try{ if(screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onOrientation);
+     else window.addEventListener('orientationchange', onOrientation); }catch{}
+$('hpf').addEventListener('change', () => {
+  hpfOn = $('hpf').checked; store.set('hpf', hpfOn ? 1 : 0); connectOutput(); render();
 });
 
 // ---- 4.0 control panel ----
@@ -1259,7 +1458,8 @@ function renderCtl(){
     c.mute.classList.toggle('on', muted);
     setText(c.mute, muted ? '已静音' : '静音');
     const d = devs[0];
-    setText(c.stat, d ? `往返 ${d.rtt == null ? '—' : Math.round(d.rtt) + ' ms'} · 余量 ${d.ahead == null ? '—' : Math.round(d.ahead) + ' ms'} · 卡顿 ${d.glitches}` : '往返 — · 余量 — · 卡顿 —');
+    const lim = ctl.limit && ctl.limit[ch] >= 1 ? ` · 限幅 −${Math.round(ctl.limit[ch])} dB` : '';
+    setText(c.stat, d ? `往返 ${d.rtt == null ? '—' : Math.round(d.rtt) + ' ms'} · 余量 ${d.ahead == null ? '—' : Math.round(d.ahead) + ' ms'} · 输出 ${d.latency == null ? '—' : Math.round(d.latency) + ' ms'} · 卡顿 ${d.glitches}${lim}` : '往返 — · 余量 — · 卡顿 —');
   }
   setText($('autoNote'), (ctl.auto && ctl.auto.note) || '');
   const cal = ctl.calibration || {};
@@ -1271,11 +1471,34 @@ function renderCtl(){
   $('ctlCal').disabled = cal.status === 'running';
 }
 
+// "Scan to join" card on the control panel: QR codes come from the server (it knows the PC's LAN
+// addresses and the PIN; only an authenticated panel receives them).  Drawn as SVG - no network needed.
+function renderJoin(list){
+  const card = $('joinCard'), items = list.filter(j => j && typeof j.url === 'string');
+  card.hidden = !items.length;
+  if(!items.length) return;
+  const rows = Array.isArray(items[0].rows) ? items[0].rows : [];
+  const n = rows.length, q = 4, size = n + 2 * q;
+  let d = '';
+  rows.forEach((r, y) => { for(let x = 0; x < r.length; x++) if(r[x] === '1') d += `M${x + q} ${y + q}h1v1h-1z`; });
+  $('joinQr').setAttribute('viewBox', `0 0 ${size} ${size}`);
+  $('joinQr').innerHTML = `<rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#111"/>`;
+  const ul = $('joinList');
+  ul.textContent = '';
+  items.forEach((j, i) => {
+    const li = document.createElement('li');
+    li.textContent = (i === 0 ? '二维码地址：' : '其他网卡：') + j.url.split('#')[0];
+    ul.appendChild(li);
+  });
+}
+
 // iOS/Android may suspend audio when the page is hidden; try to recover when it returns.
 document.addEventListener('visibilitychange', () => {
   if(document.hidden || !running) return;
   lockScreen(); resumeAudio();
 });
+window.addEventListener('pageshow', () => { if(running) resumeAudio(); });
+window.addEventListener('focus', () => { if(running) resumeAudio(); });
 ['click', 'touchend'].forEach(t => document.addEventListener(t, () => { if(running) resumeAudio(); }, {passive: true}));
 
 // ---- init ----
@@ -1285,8 +1508,10 @@ document.addEventListener('visibilitychange', () => {
   const radio = $('r-' + role) || $('r-FL');
   radio.checked = true;
   delayMs = clamp(Number(store.get('delay', 450)) || 450, 220, 1200);
-  swapLR = store.get('swap', '0') === '1';
+  swapLR = store.get('swap.' + orientationKey(), store.get('swap', '0')) === '1';
   $('swapLR').checked = swapLR;
+  hpfOn = store.get('hpf', IS_MOBILE ? '1' : '0') === '1';     // default: on for phones/tablets only
+  $('hpf').checked = hpfOn;
   // Pairing code: a link like http://192.168.137.1:8765/#pin=123456 fills it in; otherwise reuse the last good one.
   const hashPin = (location.hash.match(/(?:^#|&)pin=(\d{6})(?:&|$)/) || [])[1];
   const savedPin = store.get('pin', '');

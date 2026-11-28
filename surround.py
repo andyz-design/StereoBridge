@@ -193,6 +193,114 @@ class ChannelBedRenderer(SpatialRenderer):
 
 
 # --------------------------------------------------------------------------------------
+# Click / distortion protection (runs on every 20 ms block, vectorised over the 5 outputs)
+# --------------------------------------------------------------------------------------
+SOFT_KNEE = 0.9
+
+
+def soft_clip(x: np.ndarray, knee: float = SOFT_KNEE) -> np.ndarray:
+    """In place: identity below `knee`, smooth tanh saturation above it, never reaching full scale.
+
+    Replaces the hard clip that used to happen in pack_roles(): with per-channel gain and master up to
+    150 % each (x2.25), loud content was flat-topped, which phones play back as crackle."""
+    a = np.abs(x)
+    if float(a.max(initial=0.0)) <= knee:
+        return x
+    over = a > knee
+    room = 1.0 - knee
+    x[over] = np.sign(x[over]) * (knee + room * np.tanh((a[over] - knee) / room))
+    return x
+
+
+class GainRamp:
+    """Per-channel gain that moves linearly over `ramp` samples when it changes (volume slider, mute),
+    instead of jumping at a block boundary - a jump is an audible click ("zipper noise")."""
+
+    def __init__(self, channels: int, ramp: int = 240):
+        self.ramp = ramp
+        self.current = np.ones(channels, dtype=np.float32)
+
+    def process(self, x: np.ndarray, target: np.ndarray) -> np.ndarray:
+        if np.array_equal(self.current, target):
+            if not (target == 1.0).all():
+                x *= target
+            return x
+        n = len(x)
+        r = min(n, self.ramp)
+        curve = np.empty((n, len(target)), dtype=np.float32)
+        t = (np.arange(1, r + 1, dtype=np.float32) / r)[:, None]
+        curve[:r] = self.current + (target - self.current) * t
+        curve[r:] = target
+        x *= curve
+        self.current = np.array(target, dtype=np.float32)
+        return x
+
+
+class Limiter:
+    """Peak limiter per channel: transparent below `ceiling`, otherwise lowers that channel's gain
+    smoothly (attack ~1 ms, release ~`release_s`) so loud passages are turned down instead of
+    being clipped.  soft_clip() remains as the last safety net."""
+
+    def __init__(self, channels: int, ceiling: float = 0.89, release_s: float = 0.25,
+                 attack: int = 48, rate: int = RATE):
+        self.ceiling = ceiling
+        self.release_s = release_s
+        self.attack = attack
+        self.rate = rate
+        self.gain = np.ones(channels, dtype=np.float32)
+        self.reduction_db = np.zeros(channels, dtype=np.float32)   # for diagnostics
+
+    def process(self, x: np.ndarray) -> np.ndarray:
+        n = len(x)
+        if not n:
+            return x
+        peak = np.abs(x).max(axis=0)
+        need = np.where(peak > self.ceiling, self.ceiling / np.maximum(peak, 1e-9), 1.0).astype(np.float32)
+        if (need >= 1.0).all() and (self.gain >= 1.0).all():
+            self.reduction_db[:] = 0.0
+            return x                                            # fast path: nothing to do
+        release = 1.0 - np.exp(-n / (self.release_s * self.rate))
+        new = np.where(need < self.gain, need, self.gain + (need - self.gain) * release).astype(np.float32)
+        new = np.minimum(new, 1.0)
+        for c in range(x.shape[1]):
+            g0, g1 = float(self.gain[c]), float(new[c])
+            if g0 == g1 == 1.0:
+                continue
+            if g1 < g0:                                         # attack: reach the new gain within ~1 ms
+                r = min(n, self.attack)
+                ramp = np.full(n, g1, dtype=np.float32)
+                ramp[:r] = np.linspace(g0, g1, r + 1, dtype=np.float32)[1:]
+            else:                                               # release: glide across the whole block
+                ramp = np.linspace(g0, g1, n + 1, dtype=np.float32)[1:]
+            x[:, c] *= ramp
+        self.gain = new
+        self.reduction_db = (-20.0 * np.log10(np.maximum(new, 1e-6))).astype(np.float32)
+        return x
+
+
+class Declicker:
+    """Removes the step at a block boundary that is known to be discontinuous (Windows delivered nothing
+    and silence was inserted, audio resumed, or late blocks were dropped).  The jump between the last
+    sample sent and the new first sample is spread over a short raised-cosine, so the waveform stays
+    continuous: no "tick" on every pause/resume of the PC's sound."""
+
+    def __init__(self, channels: int, length: int = 192):
+        self.last = np.zeros(channels, dtype=np.float32)
+        self.fade = (0.5 * (1.0 + np.cos(np.pi * np.arange(length) / length))).astype(np.float32)[:, None]
+
+    def process(self, x: np.ndarray, discontinuous: bool) -> np.ndarray:
+        if not len(x):
+            return x
+        if discontinuous:
+            step = self.last - x[0]
+            if float(np.abs(step).max()) > 1e-4:
+                k = min(len(x), len(self.fade))
+                x[:k] += self.fade[:k] * step
+        self.last = x[-1].copy()
+        return x
+
+
+# --------------------------------------------------------------------------------------
 # Packing
 # --------------------------------------------------------------------------------------
 def pack_roles(four: np.ndarray, first_frame: int, first_ms: float) -> dict[str, bytes]:
