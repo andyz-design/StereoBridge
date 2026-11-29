@@ -63,8 +63,9 @@ StereoBridge captures the **real multi-channel audio** Windows is playing (4.0 /
 
 1. Download `StereoBridge-v*-windows-x64.zip` from [Releases](../../releases/latest) and unzip it anywhere.
 2. Double-click **`Start.cmd`** (English console) or `启动.cmd` (Chinese console). On the first run Windows Firewall asks: allow **Private networks** only.
-3. Scan the QR code in the window with a phone camera, choose the device's role (FL / FR / SL+SR / FC / LFE …) and tap **Start playing**.
-4. Open the same address in the PC's browser and choose **Control panel** to set volumes and offsets and run auto calibration.
+3. Scan the QR code in the window with a phone camera, tap where the device stands on the room map (FL / FR / FL+FR / SL+SR / FC / LFE …) and tap **Start playing**.
+4. Open the same address in the PC's browser and choose **Control panel**: drag a device in the room view to change its channel, tap it to swap left/right, locate or test it; set volumes and offsets and run auto calibration.
+5. A device crackles or stutters: reload its page, then in *Advanced settings → Speaker maximum* tap *Test the maximum* and lower the limit until the test sounds clean.
 
 > The release is an unsigned single-file program; Windows SmartScreen may say "Windows protected your PC" - choose *More info → Run anyway*, or run from source.
 
@@ -131,7 +132,7 @@ build-release.ps1   builds the Windows release package
 ## Known limitations
 
 - Windows only (WASAPI loopback capture); without multi-channel output from the PC the rear channels are silent.
-- The page runs over plain `http://` on the LAN, so it uses `ScriptProcessorNode` and cannot keep the screen on; iOS may pause audio when locked.
+- The page runs over plain `http://` on the LAN, so it uses `ScriptProcessorNode` (audio computed on the page's main thread) and cannot keep the screen on; animations pause and buffers grow while a device plays to avoid dropouts; iOS may pause audio when locked.
 - Sync is close alignment (a few to ~15 ms after calibration) with an overall buffer delay: fine for films and music, not for latency-sensitive games.
 - A phone's own speaker cannot reproduce subwoofer bass: connect the LFE device to a subwoofer, amplifier or large Bluetooth speaker.
 - No Dolby Atmos: Windows loopback only exposes the already-rendered speaker channels, without object metadata.
