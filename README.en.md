@@ -93,6 +93,17 @@ The first run creates `.venv` and installs the dependencies. Common options:
 | `--lfe-mix` | Fold LFE into FL/FR while no subwoofer device is connected |
 | `--no-persist` | Do not read or write the local settings and pairing code files |
 
+### Option 3: the Windows desktop client (control panel)
+
+The PC side does not need a browser either: `client/` holds a desktop client (Tauri 2 + WebView2) that starts the audio service by itself and opens straight into the control panel; *Add a device* shows the QR code and the pairing code. Phones and tablets still join from their browser - nothing to install.
+
+```powershell
+pnpm --dir client install                      # needs Node 20+, pnpm and Rust
+pnpm --dir client desktop:build                # client\src-tauri\target\release\StereoBridge-Desktop.exe and an installer
+```
+
+The client looks for the audio service in this order: the `STEREOBRIDGE_SERVER` environment variable (path of a `StereoBridge.exe` or a `server.py`) → `StereoBridge.exe` next to the client → `server.py` in the source checkout it lives in (run with `.venv`, `py -3`, or the interpreter named by `STEREOBRIDGE_PYTHON`). If a StereoBridge service already answers on port 8765, it simply connects to that one.
+
 ### Getting multi-channel audio out of Windows
 
 Run `--probe` to see how many channels the default playback device has. With only 2, configure it as Quadraphonic / 5.1 / 7.1 in *Sound settings → Configure speakers*, or use a multi-channel virtual sound card, and set the player's output to multi-channel too.
@@ -115,7 +126,8 @@ Windows default output ──WASAPI loopback──▶ channel routing (4/6/8 →
 server.py           audio capture, HTTP/WebSocket server, adaptive buffer, calibration, CLI
 surround.py         routing, packets, clock mapping, limiter/de-click, subwoofer low-pass, calibration maths (pure NumPy)
 qr.py               pure-Python QR encoder (scan to join, no extra dependency)
-web/index.html      device page + control panel (single file, inline CSS/JS, English/Chinese)
+client/             front-end source (React + TypeScript + Vite): device page, control panel, room view, English/Chinese; client/src-tauri is the Windows desktop client
+web/                the built front end (generated from client/ and committed; server.py sends it to browsers, no Node needed to run)
 tests/              unit tests and Playwright browser end-to-end tests
 docs/redesign/      PRFAQ, PRD, design, backend iteration notes (Chinese)
 build-release.ps1   builds the Windows release package
@@ -127,6 +139,14 @@ build-release.ps1   builds the Windows release package
 .\run-tests.ps1          # unit tests (installs pytest on first use)
 .\run-tests.ps1 -E2E     # plus the browser end-to-end test (needs playwright==1.58.0 and Chromium)
 .\build-release.ps1      # tests, then release\StereoBridge-v<version>-windows-x64.zip
+```
+
+Node (20+) and pnpm are only needed to change the front end:
+
+```powershell
+pnpm --dir client install    # front-end dependencies
+pnpm --dir client dev        # dev server (http://localhost:5173, proxied to a server.py running on port 8765)
+pnpm --dir client build      # type-check and regenerate web/; build after changing client/, then run the tests above
 ```
 
 ## Known limitations

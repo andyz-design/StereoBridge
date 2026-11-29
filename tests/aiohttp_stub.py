@@ -85,7 +85,7 @@ class WebSocketResponse:
 
 class _Anything:
     def __init__(self, *a, **k):
-        self.router = types.SimpleNamespace(add_get=lambda *a, **k: None)
+        self.router = types.SimpleNamespace(add_get=lambda *a, **k: None, add_static=lambda *a, **k: None)
         self.on_startup, self.on_cleanup = [], []
 
 

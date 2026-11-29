@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""End-to-end test: the REAL web/index.html running in Chromium  <->  the REAL StereoBridge websocket
-handler (through Playwright's websocket mocking; aiohttp itself is replaced by tests/aiohttp_stub.py
+"""End-to-end test: the REAL page (web/, built from client/) running in Chromium  <->  the REAL StereoBridge
+websocket handler (through Playwright's websocket mocking; aiohttp itself is replaced by tests/aiohttp_stub.py
 only when it is not installed).  Four pages = four devices: FL phone, FR phone, REAR tablet, control panel.
+
+The page is a React app whose code lives in modules; HOOK below maps the names these checks use (voices, ctx,
+cards, ...) onto the page's debug handle `window.__sb`.  After changing client/, rebuild first:
+`pnpm --dir client build`.
 
 Run:  python3 tests/e2e_browser.py [screenshot_dir]
 """
@@ -31,8 +35,19 @@ _orig_close_page = _network.WebSocketRoute._channel_close_page
 _network.WebSocketRoute._channel_close_page = lambda self, event: _orig_close_page(
     self, {"code": event.get("code", 1005), "reason": event.get("reason", "")})
 
-HTML = (ROOT / "web" / "index.html").read_text("utf-8")
+WEB = (ROOT / "web").resolve()
 URL = "http://sb.test/"
+TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
+
+
+async def serve_web(route):
+    """What server.py does for "/" and "/assets/...": the files of web/."""
+    name = route.request.url[len(URL):].split("?")[0].split("#")[0] or "index.html"
+    path = (WEB / name).resolve()
+    if WEB in path.parents and path.is_file():
+        await route.fulfill(body=path.read_bytes(), content_type=TYPES.get(path.suffix, "application/octet-stream"))
+    else:
+        await route.fulfill(status=204 if name == "favicon.ico" else 404, body="")
 RATE = 48000
 SHOTS = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 results = []
@@ -84,9 +99,25 @@ def ws_handler(bridge, ip):
 
 
 HOOK = """() => {
+  // The names the checks below use, mapped onto the page's debug handle (see client/src/main.tsx).
+  const sb = window.__sb, eng = sb.engine;
+  window.$ = (id) => document.getElementById(id);
+  for(const k of ['ctx', 'node', 'voices', 'trims', 'delayMs', 'glitches', 'hpfNode', 'silentEl', 'bassRedirect', 'session',
+                  'swapLR', 'ceilPct', 'ctlLevel', 'limGain'])
+    Object.defineProperty(window, k, {configurable: true, get: () => eng[k], set: (v) => { eng[k] = v; }});
+  window.RATE = eng.RATE; window.ROLES = eng.ROLES;
+  window.speakerCeil = eng.speakerCeil; window.testCeiling = eng.testCeiling; window.protectOutput = eng.protectOutput;
+  const card = (ch) => {
+    const el = document.querySelector('.ch[data-ch=' + ch + ']'), q = (s) => el.querySelector(s);
+    return {root: el, dot: q('.dot'), dev: q('.ch-dev'), vol: q('[data-k=vol]'), trim: q('[data-k=trim]'), name: q('.ch-head span'),
+            mute: q('[data-act=mute]'), test: q('[data-act=test]'), stat: q('.ch-stat'), bass: q('[data-k=bass]')};
+  };
+  window.cards = new Proxy({}, {get: (_, ch) => card(ch)});
+  Object.defineProperty(window, 'slotEls', {configurable: true, get: () => sb.room.slotEls});
+
   window.__cap = {on: false, l: [], r: [], wall: [], heads: []};
-  const orig = processAudio;
-  window.processAudio = function(e){
+  const orig = eng.processAudio;
+  eng.processAudio = function(e){
     orig(e);
     const c = window.__cap; if(!c.on) return;
     const n = e.outputBuffer.length, step = RATE / ctx.sampleRate;
@@ -128,7 +159,7 @@ class Device:
         self.page = await self.ctx.new_page()
         self.page.on("pageerror", lambda e: self.errors.append(str(e)))
         self.page.on("console", lambda m: self.errors.append(m.text) if m.type == "error" else None)
-        await self.page.route(URL, lambda r: r.fulfill(body=HTML, content_type="text/html; charset=utf-8"))
+        await self.page.route(URL + "**", serve_web)
         await self.page.route_web_socket("**/ws", ws_handler(self.bridge, self.ip))
         await self.page.goto(URL)
         await self.page.evaluate(HOOK)

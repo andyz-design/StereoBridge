@@ -15,6 +15,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
+# --- front end / desktop client (client/): dependencies and Rust build output; web/ is the committed build ---
+node_modules/
+client/src-tauri/target/
+client/src-tauri/gen/
+
 # --- build output (see build-release.ps1) ---
 build/
 dist/

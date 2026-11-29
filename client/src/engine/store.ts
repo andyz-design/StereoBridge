@@ -1,0 +1,129 @@
+// What the interface shows.  The engine (audio, network, clock sync) lives outside React and publishes
+// here: about once a second while playing, four times a second on the control panel.  Nothing in the
+// audio path reads this store.
+import { createStore } from 'zustand/vanilla';
+import { useStore } from 'zustand';
+import type { Channel, Role } from './roles';
+
+export interface Source {
+  channels?: number; layout: string; real_surround: boolean;
+  note?: string; note_en?: string; lfe?: boolean; format?: string; atmos?: boolean;
+}
+export interface DeviceInfo {
+  id: number; role: string; label?: string; ip: string;
+  rtt: number | null; ahead: number | null; latency: number | null; glitches: number;
+  state?: string; code?: string; kind?: string; swap?: boolean | null;
+  diag?: Record<string, number | string>; age?: number;
+}
+export interface CtlSettings {
+  delay_ms?: number; auto_buffer?: boolean; bass_redirect?: boolean; master?: number; master_mute?: boolean;
+  gain: Record<string, number>; mute: Record<string, boolean>; trim: Record<string, number>;
+}
+export interface CtlState {
+  type: 'state';
+  source?: Source; settings?: CtlSettings;
+  levels?: Record<string, number>; limit?: Record<string, number>;
+  devices?: DeviceInfo[];
+  calibration?: {status?: string; message?: string; message_en?: string; detail?: {offsets_ms?: Record<string, number>}};
+  demo?: boolean;
+  auto?: {raises?: number; lowers?: number; note?: string; note_en?: string};
+}
+export interface JoinItem { url: string; rows?: string[] }
+export interface Status { cls: 'idle' | 'ok' | 'warn' | 'bad'; label: string; hint: string; code: string }
+export interface Stats { ch: string; rtt: string; buf: string; lat: string; glitch: string }
+export type FxPref = 'auto' | 'full' | 'lite' | 'off';
+export type FxLevel = 'full' | 'lite' | 'off';
+export type Theme = 'auto' | 'light' | 'dark';
+
+/** The Windows desktop client only: the audio service it starts and looks after. */
+export interface DesktopState {
+  phase: 'starting' | 'running' | 'failed' | 'stopped';
+  managed: boolean;            // false: a service that was already running, not started by this app
+  port: number;
+  pin: string | null;
+  error: string | null;
+  log: string[];
+}
+
+export interface AppState {
+  theme: Theme;
+  role: Role;                  // chosen in the picker
+  pin: string;
+  pinFocus: number;            // bumped when the pairing code field should take the focus
+  running: boolean;
+  sessionRole: Role | null;    // the role of the running session (the picker is locked meanwhile)
+  status: Status;
+  stats: Stats;
+  tips: string[];
+  source: Source | null;
+  delayMs: number;
+  trimShown: number;
+  swapLR: boolean;
+  hpfOn: boolean;
+  ceilPct: number;
+  fxPref: FxPref;
+  fxNow: FxLevel;
+  autoBuf: boolean;
+  bassRedirect: boolean;
+  ctl: CtlState | null;
+  levels: Record<Channel, number>;
+  join: JoinItem[];
+  pairMsg: string;
+  toast: {text: string; seq: number} | null;
+  flash: number;               // bumped by "locate this device"
+  desktop: DesktopState | null;
+}
+
+export const appStore = createStore<AppState>(() => ({
+  theme: 'auto',
+  role: 'FL',
+  pin: '',
+  pinFocus: 0,
+  running: false,
+  sessionRole: null,
+  status: {cls: 'idle', label: '', hint: '', code: 'idle'},
+  stats: {ch: '—', rtt: '—', buf: '—', lat: '—', glitch: '—'},
+  tips: [],
+  source: null,
+  delayMs: 450,
+  trimShown: 0,
+  swapLR: false,
+  hpfOn: false,
+  ceilPct: 100,
+  fxPref: 'auto',
+  fxNow: 'full',
+  autoBuf: true,
+  bassRedirect: true,
+  ctl: null,
+  levels: {FL: 0, FR: 0, SL: 0, SR: 0, FC: 0, LFE: 0},
+  join: [],
+  pairMsg: '',
+  toast: null,
+  flash: 0,
+  desktop: null,
+}));
+
+function same(a: unknown, b: unknown): boolean {
+  if(Object.is(a, b)) return true;
+  if(!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  if(Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  if(ka.length !== kb.length) return false;
+  for(const k of ka) if(!Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
+  return true;
+}
+
+/** Publish only what really changed, so a once-a-second refresh does not re-render the page. */
+export function patch(next: Partial<AppState>): void {
+  const cur = appStore.getState() as unknown as Record<string, unknown>;
+  let out: Record<string, unknown> | null = null;
+  for(const k in next){
+    const v = (next as Record<string, unknown>)[k];
+    if(!same(cur[k], v)) (out ??= {})[k] = v;
+  }
+  if(out) appStore.setState(out as Partial<AppState>);
+}
+
+export function useApp<T>(selector: (s: AppState) => T): T {
+  return useStore(appStore, selector);
+}

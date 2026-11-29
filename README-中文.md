@@ -187,7 +187,9 @@ StereoBridge-4.0/
 ├── server.py                 音频捕获、HTTP/WebSocket 服务、校准、自动缓冲、检测工具
 ├── qr.py                     纯 Python 二维码编码（扫码加入，无额外依赖）
 ├── surround.py               多声道→FL/FR/SL/SR 路由、分包、时钟映射、校准算法、Atmos 扩展接口
-├── web/index.html            设备页面（房间图选角色）+ 平板工具 + 控制面板（房间布局、设备管理）
+├── client/                   前端源码（React + TypeScript + Vite）：设备页面（房间图选角色）、平板工具、控制面板（房间布局、设备管理）
+│   └── src-tauri/            Windows 桌面客户端（Tauri 2 + WebView2）：自动启动音频服务并显示控制面板
+├── web/                      前端构建产物（`pnpm --dir client build` 生成并提交；server.py 直接发给浏览器，运行时不需要 Node）
 ├── requirements.txt
 ├── requirements-dev.txt      测试依赖（pytest）
 ├── run-stereo.cmd            启动器（自动查找 Python 3.11–3.13，创建 .venv），供 启动-Windows.bat / WiFi.cmd 使用
@@ -211,6 +213,8 @@ StereoBridge-4.0/
 ```powershell
 .\run-tests.ps1 -E2E                # 单元测试 + 浏览器端到端 100 项；-ScreenshotDir .\shots 可保存截图
 ```
+
+修改了 `client/` 里的前端源码后，先执行 `pnpm --dir client build` 重新生成 `web/`，再跑测试（测试用的是 `web/` 里的构建产物）。
 
 它用 Chromium 同时打开四个页面（FL 手机、FR 手机、后置平板、控制面板），连接**真实的网页和真实的服务端处理逻辑**（只把 aiohttp 换成内存替身，WebSocket 由 Playwright 转接），检查：
 

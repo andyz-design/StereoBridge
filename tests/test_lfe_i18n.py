@@ -210,12 +210,18 @@ def test_console_language(monkeypatch):
     assert not re.search(r"[一-鿿]", out)
 
 
-def test_every_static_english_key_exists_in_the_page():
-    html = (Path(srv.__file__).parent / "web" / "index.html").read_text("utf-8")
-    markup = html[:html.index("<script>")]
-    keys = set(re.findall(r'data-i18n="([A-Za-z0-9]+)"', markup))
-    keys |= {k for spec in re.findall(r'data-i18n-attr="([^"]+)"', markup) for k in re.findall(r":(\w+)", spec)}
-    en_block = html[html.index("const EN = {"):html.index("const zhOrig")]
-    defined = set(re.findall(r"\b([A-Za-z0-9]+):\s*'", en_block))
-    assert keys and not (keys - defined), sorted(keys - defined)
-    assert "r-LFE" in html and "const ROLES = ['FL', 'FR', 'SL', 'SR', 'FC', 'LFE']" in html
+def test_every_chinese_text_in_the_page_has_an_english_twin():
+    """The page's words live in client/src as tr('中文', 'English') pairs.  Any line with Chinese in it must be
+    such a call (or say why not with an `i18n-ok` note), so nothing can be added in one language only."""
+    src = Path(srv.__file__).parent / "client" / "src"
+    files = sorted(src.rglob("*.ts")) + sorted(src.rglob("*.tsx"))
+    assert len(files) > 10
+    alone = []
+    for f in files:
+        for n, line in enumerate(f.read_text("utf-8").splitlines(), 1):
+            if re.search(r"[一-鿿]", line) and "tr(" not in line and "i18n-ok" not in line:
+                alone.append(f"{f.relative_to(src)}:{n}: {line.strip()[:60]}")
+    assert not alone, "\n".join(alone)
+    roles = (src / "engine" / "roles.ts").read_text("utf-8")
+    assert "const ROLES = ['FL', 'FR', 'SL', 'SR', 'FC', 'LFE']" in roles
+    assert "{role: 'LFE'," in (src / "room" / "PickStage.tsx").read_text("utf-8")     # the subwoofer can be picked

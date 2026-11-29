@@ -289,9 +289,15 @@ def test_output_latency_and_limiting_reach_the_control_panel():
 def test_page_and_server_versions_match_and_hello_carries_it():
     import re
     from pathlib import Path
-    html = (Path(srv.__file__).parent / "web" / "index.html").read_text("utf-8")
-    m = re.search(r"const APP_VERSION = '([^']+)'", html)
+    root = Path(srv.__file__).parent
+    m = re.search(r"const APP_VERSION = '([^']+)'", (root / "client" / "src" / "version.ts").read_text("utf-8"))
     assert m and m.group(1) == srv.APP_VERSION       # a mismatch would tell every user to reload forever
+    # ... and web/, which is what the server really sends, was built from that source
+    built = "".join(f.read_text("utf-8") for f in (root / "web" / "assets").glob("*.js"))
+    assert srv.APP_VERSION in built, "web/ is stale: run `pnpm --dir client build`"
+    html = (root / "web" / "index.html").read_text("utf-8")
+    refs = re.findall(r'(?:src|href)="/(assets/[^"]+)"', html)
+    assert refs and all((root / "web" / r).is_file() for r in refs), "web/index.html points at files that are not there"
 
     async def go():
         b = make()
