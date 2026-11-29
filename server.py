@@ -99,6 +99,12 @@ def launch_demo4() -> str:
 
 _HIRES_TIMER = False
 
+# The clock behind everything the devices' timing depends on: block pacing, packet timestamps, clock-sync
+# replies, calibration.  Not time.monotonic(): before Python 3.13 that is GetTickCount64() on Windows, which
+# only advances every 15.6 ms - a 20 ms block then left up to 15 ms late and every sync reply was up to
+# 15 ms stale.  perf_counter() is the sub-microsecond QueryPerformanceCounter on every Python version.
+audio_clock = time.perf_counter
+
 
 def enable_high_res_timer() -> None:
     """Windows rounds every sleep/Event.wait to the 15.6 ms system tick by default, which made the
@@ -521,7 +527,7 @@ class StereoBridge:
                            "要测试四声道请用 --demo4。",
                         "Demo mode: plain stereo test tones (L = 440 Hz, R = 660 Hz). The rear channels have "
                         "no signal - use --demo4 to test four channels.")
-        next_deadline = time.monotonic()
+        next_deadline = audio_clock()
         while not self.stop_flag.is_set():
             n = np.arange(self.frame_cursor, self.frame_cursor + CHUNK, dtype=np.float64)
             left = 0.18 * np.sin(2 * np.pi * 440 * n / RATE)
@@ -530,20 +536,20 @@ class StereoBridge:
             next_deadline += CHUNK / RATE
             # This is the source clock for the first frame in the packet.
             self.push_samples(audio, (next_deadline - CHUNK / RATE) * 1000)
-            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
 
     def generator4(self) -> None:
         """Real-time simulated 4-channel audio: FL 440, FR 660, SL 880, SR 1320 Hz."""
         self.set_source(4, "演示模式：四个独立测试音（FL 440 / FR 660 / SL 880 / SR 1320 Hz）。",
                         "Demo mode: four independent test tones (FL 440 / FR 660 / SL 880 / SR 1320 Hz).")
         freqs = (440, 660, 880, 1320)
-        next_deadline = time.monotonic()
+        next_deadline = audio_clock()
         while not self.stop_flag.is_set():
             n = np.arange(self.frame_cursor, self.frame_cursor + CHUNK, dtype=np.float64)
             audio = np.column_stack([0.18 * np.sin(2 * np.pi * f * n / RATE) for f in freqs]).astype(np.float32)
             next_deadline += CHUNK / RATE
             self.push_samples(audio, (next_deadline - CHUNK / RATE) * 1000)
-            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
 
     def capture(self) -> None:
         """Capture the Windows default speaker with WASAPI shared-mode loopback, all native channels."""
@@ -708,7 +714,7 @@ class StereoBridge:
         except (queue.Empty, queue.Full):
             pass
         boost_audio_thread()
-        next_deadline = time.monotonic()
+        next_deadline = audio_clock()
         tick = 0
         while not self.stop_flag.is_set():
             if failure:
@@ -720,14 +726,14 @@ class StereoBridge:
                 thread.join(0.5)
                 return                                        # capture_forever() reopens the new default device
             next_deadline += CHUNK / RATE
-            now = time.monotonic()
+            now = audio_clock()
             if now - next_deadline > 0.1:                     # we were stalled: do not burst to catch up
                 next_deadline = now
             hic["tick"] = tick
             block, gap = next_block()
             self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
             report_hiccups()
-            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
         thread.join(0.5)
 
     # ------------------------------------------------------------------ fan-out (asyncio thread)
@@ -1014,9 +1020,9 @@ class StereoBridge:
                 elif peer is None:
                     continue
                 elif kind == "sync":
-                    t1 = time.monotonic() * 1000
+                    t1 = audio_clock() * 1000
                     await ws.send_json({"type": "sync", "id": obj.get("id"),
-                                        "t1": t1, "t2": time.monotonic() * 1000})
+                                        "t1": t1, "t2": audio_clock() * 1000})
                 elif kind == "stats" and not peer.is_control:
                     self.handle_stats(peer, obj)
                 elif kind == "set":
@@ -1121,7 +1127,7 @@ class StereoBridge:
         total = int((lead + gap * len(present) + 1.2) * RATE)
         click = sr.calibration_click()
         with mic.recorder(samplerate=RATE) as rec:
-            t0 = time.monotonic()
+            t0 = audio_clock()
             base = self.frame_cursor + int(lead * RATE)
             starts = []
             for k, ch in enumerate(present):

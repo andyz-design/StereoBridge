@@ -210,6 +210,32 @@ def test_settings_persist(tmp_path):
     assert srv.Settings(p).delay_ms == 450                       # corrupt file is ignored, not fatal
 
 
+# ----------------------------------------------------------------------------- audio clock
+def test_clock_sync_replies_use_the_audio_clock():
+    async def go():
+        b = make()
+        fl, _ = await connect(b, "10.0.14.1", "FL")
+        before = srv.audio_clock() * 1000
+        fl.say(type="sync", id=7)
+        await asyncio.sleep(0.02)
+        reply = fl.msgs("sync")[-1]
+        assert reply["id"] == 7 and before <= reply["t1"] <= reply["t2"] <= srv.audio_clock() * 1000
+    run(go())
+
+
+def test_audio_clock_can_resolve_much_less_than_one_block():
+    """time.monotonic() only advances every 15.6 ms on Windows before Python 3.13: a 20 ms block paced with
+    it leaves up to 15 ms late, and a clock-sync reply stamped with it is up to 15 ms stale."""
+    steps, last, end = [], srv.audio_clock(), time.perf_counter() + 0.05
+    while time.perf_counter() < end:
+        now = srv.audio_clock()
+        if now != last:
+            steps.append(now - last)
+            last = now
+    assert len(steps) > 200 and sorted(steps)[len(steps) // 2] < 0.0005      # more than 200 readings in 50 ms
+    assert all(step > 0 for step in steps)                                   # and it never runs backwards
+
+
 # ----------------------------------------------------------------------------- test tones
 def test_system_test_tone_hits_only_the_requested_channel():
     async def go():
