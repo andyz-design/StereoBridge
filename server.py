@@ -99,6 +99,12 @@ def launch_demo4() -> str:
 
 _HIRES_TIMER = False
 
+# The clock behind everything the devices' timing depends on: block pacing, packet timestamps, clock-sync
+# replies, calibration.  Not time.monotonic(): before Python 3.13 that is GetTickCount64() on Windows, which
+# only advances every 15.6 ms - a 20 ms block then left up to 15 ms late and every sync reply was up to
+# 15 ms stale.  perf_counter() is the sub-microsecond QueryPerformanceCounter on every Python version.
+audio_clock = time.perf_counter
+
 
 def enable_high_res_timer() -> None:
     """Windows rounds every sleep/Event.wait to the 15.6 ms system tick by default, which made the
@@ -200,6 +206,7 @@ VALID_ROLES = ("FL", "FR", "FRONT", "FC", "LFE", "SL", "SR", "REAR", "CONTROL")
 PAIRS = {"FRONT": ("FL", "FR"), "REAR": ("SL", "SR")}     # one device playing two channels as a stereo pair
 DEVICE_KINDS = ("phone", "tablet", "desktop")
 JITTER_WAIT_S = 0.012          # how long a late Windows block is waited for before silence is inserted
+READER_REST_S = 0.008          # the loopback reader rests this long after a block that it had to wait for
 DIAG_KEYS = ("sr", "buf", "under", "fx", "ver", "ceil", "mode")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
 
@@ -409,6 +416,7 @@ class StereoBridge:
         self.levels = np.zeros(len(ALL_ROLES), dtype=np.float64)
         self.fc_active = False         # a dedicated front-centre device is connected
         self.lfe_active = False        # a subwoofer device is connected
+        self.listening: frozenset[str] = frozenset()     # roles with a device: only their packets are built
         self.sub_filter = sr.LowPass()  # 120 Hz Linkwitz-Riley low-pass for the subwoofer feed
         self.gain_vec = np.ones(len(ALL_ROLES), dtype=np.float32)
         self.refresh_gain_vec()
@@ -472,17 +480,21 @@ class StereoBridge:
         with self.inj_lock:
             self.injections.append(Injection(col, start, samples))
 
-    def mix_injections(self, four: np.ndarray, first_frame: int) -> None:
+    def mix_injections(self, four: np.ndarray, first_frame: int) -> bool:
+        """Returns True when something was mixed into the block."""
         end = first_frame + len(four)
         with self.inj_lock:
             if not self.injections:
-                return
+                return False
             self.injections = [i for i in self.injections if i.end > first_frame]
             active = list(self.injections)
+        mixed = False
         for inj in active:
             lo, hi = max(inj.start, first_frame), min(inj.end, end)
             if lo < hi:
                 four[lo - first_frame:hi - first_frame, inj.col] += inj.samples[lo - inj.start:hi - inj.start]
+                mixed = True
+        return mixed
 
     def push_samples(self, frames: np.ndarray, first_ms: float, gap: bool = False) -> None:
         """frames: (n, source_channels) float audio straight from Windows (or the demo generator).
@@ -495,25 +507,33 @@ class StereoBridge:
             return
         split = self.fc_active                  # a dedicated FC device plays the real centre channel
         sub_on = self.lfe_active                # a subwoofer device plays LFE (+ the mains' bass)
-        bed = self.renderer.render(frames, self.source, split, sub_on)       # FL FR SL SR
-        centre = self.renderer.center(frames) if split else np.zeros(n, dtype=np.float32)
-        if sub_on:
-            sub = self.sub_filter.process(self.renderer.sub(frames, self.settings.bass_redirect))
+        listening = self.listening
+        # Column-major: each channel is one contiguous run of memory, which is what every step below
+        # (gain, limiter, level meters, packing) walks along.
+        four = np.empty((n, len(ALL_ROLES)), dtype=np.float32, order="F")
+        four[:, :4] = self.renderer.render(frames, self.source, split, sub_on)       # FL FR SL SR
+        four[:, 4] = self.renderer.center(frames) if split else 0.0                  # + FC
+        if sub_on:                                                                   # + LFE
+            four[:, 5] = self.sub_filter.process(self.renderer.sub(frames, self.settings.bass_redirect))
         else:
-            sub = np.zeros(n, dtype=np.float32)
-        four = np.column_stack([bed, centre, sub]).astype(np.float32, copy=False)   # + FC + LFE
+            four[:, 5] = 0.0
         self.gain_ramp.process(four, self.gain_vec)          # volume / mute, ramped (no zipper clicks)
         self.limiter.process(four)                           # turn loud peaks down instead of clipping
         self.declicker.process(four, gap)                    # smooth pause/resume/drop boundaries
         first_frame = self.frame_cursor
-        self.mix_injections(four, first_frame)                                # tests + calibration clicks
-        sr.soft_clip(four)                                   # last safety net before int16
-        np.maximum(self.levels, np.abs(four).max(axis=0), out=self.levels)
-        packets = sr.pack_roles(four, first_frame, first_ms)
+        mixed = self.mix_injections(four, first_frame)       # tests + calibration clicks
+        # The limiter has just measured every channel: measure again only if the block changed after it.
+        peak = np.abs(four).max(axis=0) if (gap or mixed) else self.limiter.peak
+        if float(peak.max()) > sr.SOFT_KNEE:
+            sr.soft_clip(four)                               # last safety net before int16
+            peak = np.abs(four).max(axis=0)
+        np.maximum(self.levels, peak, out=self.levels)
+        self.frames_sent += 1
         self.clock.update(first_frame, first_ms)
         self.frame_cursor += n
-        assert self.loop is not None
-        self.loop.call_soon_threadsafe(self.publish, packets)
+        if listening:                                        # nobody connected: nothing to pack or to send
+            assert self.loop is not None
+            self.loop.call_soon_threadsafe(self.publish, sr.pack_roles(four, first_frame, first_ms, listening))
 
     def generator(self) -> None:
         """Real-time simulated STEREO audio: L = 440 Hz, R = 660 Hz (rear channels have no signal)."""
@@ -521,7 +541,7 @@ class StereoBridge:
                            "要测试四声道请用 --demo4。",
                         "Demo mode: plain stereo test tones (L = 440 Hz, R = 660 Hz). The rear channels have "
                         "no signal - use --demo4 to test four channels.")
-        next_deadline = time.monotonic()
+        next_deadline = audio_clock()
         while not self.stop_flag.is_set():
             n = np.arange(self.frame_cursor, self.frame_cursor + CHUNK, dtype=np.float64)
             left = 0.18 * np.sin(2 * np.pi * 440 * n / RATE)
@@ -530,20 +550,20 @@ class StereoBridge:
             next_deadline += CHUNK / RATE
             # This is the source clock for the first frame in the packet.
             self.push_samples(audio, (next_deadline - CHUNK / RATE) * 1000)
-            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
 
     def generator4(self) -> None:
         """Real-time simulated 4-channel audio: FL 440, FR 660, SL 880, SR 1320 Hz."""
         self.set_source(4, "演示模式：四个独立测试音（FL 440 / FR 660 / SL 880 / SR 1320 Hz）。",
                         "Demo mode: four independent test tones (FL 440 / FR 660 / SL 880 / SR 1320 Hz).")
         freqs = (440, 660, 880, 1320)
-        next_deadline = time.monotonic()
+        next_deadline = audio_clock()
         while not self.stop_flag.is_set():
             n = np.arange(self.frame_cursor, self.frame_cursor + CHUNK, dtype=np.float64)
             audio = np.column_stack([0.18 * np.sin(2 * np.pi * f * n / RATE) for f in freqs]).astype(np.float32)
             next_deadline += CHUNK / RATE
             self.push_samples(audio, (next_deadline - CHUNK / RATE) * 1000)
-            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
 
     def capture(self) -> None:
         """Capture the Windows default speaker with WASAPI shared-mode loopback, all native channels."""
@@ -643,13 +663,21 @@ class StereoBridge:
             boost_audio_thread()
             try:
                 while not self.stop_flag.is_set() and not quit_reader.is_set():
+                    asked = audio_clock()
                     audio = recorder.record(numframes=CHUNK)
+                    waited = audio_clock() - asked
                     if audio is None or len(audio) == 0:
                         continue
                     try:
                         blocks.put_nowait(np.asarray(audio, dtype=np.float32))
                     except queue.Full:
                         pass                                  # consumer is far behind: drop
+                    if waited > 0.002:
+                        # record() polls the sound card about once per millisecond until the block is
+                        # complete.  It had to wait, so we are level with the sound card, and what is
+                        # left over is less than one 10 ms device period: the next block cannot be
+                        # complete for another 10 ms.  Rest through most of that instead of polling.
+                        time.sleep(READER_REST_S)
             except BaseException as exc:                      # noqa: BLE001 - reported by the main loop
                 failure.append(exc)
 
@@ -708,7 +736,7 @@ class StereoBridge:
         except (queue.Empty, queue.Full):
             pass
         boost_audio_thread()
-        next_deadline = time.monotonic()
+        next_deadline = audio_clock()
         tick = 0
         while not self.stop_flag.is_set():
             if failure:
@@ -720,21 +748,23 @@ class StereoBridge:
                 thread.join(0.5)
                 return                                        # capture_forever() reopens the new default device
             next_deadline += CHUNK / RATE
-            now = time.monotonic()
+            now = audio_clock()
             if now - next_deadline > 0.1:                     # we were stalled: do not burst to catch up
                 next_deadline = now
             hic["tick"] = tick
             block, gap = next_block()
             self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
             report_hiccups()
-            self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
         thread.join(0.5)
 
     # ------------------------------------------------------------------ fan-out (asyncio thread)
     def publish(self, packets: dict[str, bytes]) -> None:
         """Runs on the asyncio thread. Never block the audio capture thread."""
-        self.frames_sent += 1
         for peer in tuple(self.clients):
+            pkt = packets.get(peer.role)
+            if pkt is None:                      # joined after this block was packed: starts with the next one
+                continue
             if peer.outgoing.full():
                 try:
                     peer.outgoing.get_nowait()   # drop oldest audio, not newest
@@ -742,7 +772,7 @@ class StereoBridge:
                 except asyncio.QueueEmpty:
                     pass
             try:
-                peer.outgoing.put_nowait(packets[peer.role])
+                peer.outgoing.put_nowait(pkt)
             except asyncio.QueueFull:
                 peer.dropped += 1
 
@@ -891,9 +921,11 @@ class StereoBridge:
         return peer
 
     def refresh_optional_roles(self) -> None:
-        """FC / LFE are only split out of the main channels while such a device is connected."""
-        self.fc_active = any(p.role == "FC" for p in self.clients)
-        lfe = any(p.role == "LFE" for p in self.clients)
+        """FC / LFE are only split out of the main channels while such a device is connected, and only
+        the packets that some device receives are built at all."""
+        self.listening = frozenset(p.role for p in self.clients)
+        self.fc_active = "FC" in self.listening
+        lfe = "LFE" in self.listening
         if lfe and not self.lfe_active:
             self.sub_filter.reset()                     # no stale filter tail from a previous session
         self.lfe_active = lfe
@@ -1014,9 +1046,9 @@ class StereoBridge:
                 elif peer is None:
                     continue
                 elif kind == "sync":
-                    t1 = time.monotonic() * 1000
+                    t1 = audio_clock() * 1000
                     await ws.send_json({"type": "sync", "id": obj.get("id"),
-                                        "t1": t1, "t2": time.monotonic() * 1000})
+                                        "t1": t1, "t2": audio_clock() * 1000})
                 elif kind == "stats" and not peer.is_control:
                     self.handle_stats(peer, obj)
                 elif kind == "set":
@@ -1121,7 +1153,7 @@ class StereoBridge:
         total = int((lead + gap * len(present) + 1.2) * RATE)
         click = sr.calibration_click()
         with mic.recorder(samplerate=RATE) as rec:
-            t0 = time.monotonic()
+            t0 = audio_clock()
             base = self.frame_cursor + int(lead * RATE)
             starts = []
             for k, ch in enumerate(present):
@@ -1156,7 +1188,9 @@ class StereoBridge:
                     # (current trim + real hardware latency), so compute_trims lands on the same answer
                     # every time instead of piling a new correction onto the old one.
                     expected[ch] = ms / 1000.0 + delay_ms / 1000.0
-            residuals, missing = sr.measure_residuals(mic, RATE, t0, expected)
+            # ~10 s of microphone audio is cross-correlated once per channel: not on the thread that
+            # sends every device its audio.
+            residuals, missing = await asyncio.to_thread(sr.measure_residuals, mic, RATE, t0, expected)
             if len(residuals) < 2:
                 found = "只听到 1 个声道" if residuals else "没有听到任何测试声"
                 found_en = "Only 1 channel was heard" if residuals else "No test sound was heard"

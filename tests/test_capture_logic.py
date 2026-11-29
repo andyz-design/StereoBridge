@@ -14,12 +14,14 @@ import surround as sr
 
 
 class FakeRecorder:
-    """Behaves like WASAPI loopback: one block per 20 ms in real time; `silent_after`/`silent_for`
-    make record() block (deliver nothing), as Windows does when nothing is playing."""
+    """Behaves like WASAPI loopback: the sound card produces one block per 20 ms in real time and record()
+    blocks until the next one is complete; `silent_after`/`silent_for` make that take longer (nothing is
+    delivered), as Windows does when nothing is playing."""
 
     def __init__(self, bridge, channels, silent_after=None, silent_for=0.0):
         self.bridge, self.channels = bridge, channels
         self.silent_after, self.silent_for, self.n = silent_after, silent_for, 0
+        self.due = time.perf_counter()                            # when the next block is complete
 
     def __enter__(self):
         return self
@@ -30,9 +32,10 @@ class FakeRecorder:
     def record(self, numframes):
         self.n += 1
         if self.silent_after is not None and self.n == self.silent_after:
-            self.bridge.stop_flag.wait(self.silent_for)           # Windows is silent: nothing arrives
+            self.due += self.silent_for                           # Windows is silent: nothing arrives
         else:
-            self.bridge.stop_flag.wait(0.02)
+            self.due += 0.02
+        self.bridge.stop_flag.wait(max(0.0, self.due - time.perf_counter()))
         if self.bridge.stop_flag.is_set():
             return None
         # channel i carries the constant 0.1 * (i + 1)
@@ -75,9 +78,13 @@ class Loop:
             self.packets.append(args[0])
 
 
+HEARD = frozenset(("FL", "FR", "SL", "SR", "REAR"))     # packets are only built for roles with a device
+
+
 def run_capture(monkeypatch, channels, run_for=0.3, **kw):
     b = srv.StereoBridge("123456", False, renderer=sr.ChannelBedRenderer(center_mix=False))
     b.loop = Loop()
+    b.listening = HEARD
     sc, mic = fake_soundcard(b, channels, **kw)
     monkeypatch.setitem(sys.modules, "soundcard", sc)
     timer = threading.Timer(run_for, b.stop_flag.set)
@@ -218,6 +225,7 @@ def test_stream_stays_steady_when_windows_goes_silent(monkeypatch):
 def test_test_tones_work_while_the_pc_is_silent(monkeypatch):
     b = srv.StereoBridge("123456", False)
     b.loop = Loop()
+    b.listening = HEARD
     sc, mic = fake_soundcard(b, 4, silent_after=2, silent_for=2.0)        # silent for the whole test
     monkeypatch.setitem(sys.modules, "soundcard", sc)
     timer = threading.Timer(0.8, b.stop_flag.set)
@@ -249,6 +257,38 @@ def test_capture_error_is_reported_when_the_device_fails(monkeypatch):
     monkeypatch.setitem(sys.modules, "soundcard", sc)
     b.capture()
     assert "device removed" in b.error
+
+
+def test_reader_rests_only_after_a_block_it_had_to_wait_for(monkeypatch):
+    """SoundCard's record() polls the sound card about once per millisecond.  After a block that had to be
+    waited for, the next one cannot be complete for another 10 ms, so the reader rests instead of polling;
+    while there is a backlog it must not rest at all."""
+    class Counting(FakeRecorder):
+        def __init__(self, bridge, channels, wait):
+            super().__init__(bridge, channels)
+            self.wait = wait
+
+        def record(self, numframes):
+            self.n += 1
+            if self.wait:
+                self.bridge.stop_flag.wait(self.wait)             # the block completes 5 ms after being asked for
+            return None if self.bridge.stop_flag.is_set() else np.zeros((numframes, len(self.channels)))
+
+    calls = {}
+    for wait in (0.005, 0.0):
+        b = srv.StereoBridge("123456", False)
+        b.loop = Loop()
+        sc, mic = fake_soundcard(b, 2)
+        recorder = Counting(b, [0, 1], wait)
+        mic.recorder = lambda samplerate, channels, blocksize: recorder
+        monkeypatch.setitem(sys.modules, "soundcard", sc)
+        timer = threading.Timer(0.4, b.stop_flag.set)
+        timer.start()
+        b.capture()
+        timer.cancel()
+        calls[wait] = recorder.n
+    assert 10 < calls[0.005] < 45, calls        # 5 ms wait + 8 ms rest per block; ~80 if it kept polling
+    assert calls[0.0] > 150, calls              # a backlog is drained at full speed
 
 
 def test_clock_map_restarts_after_a_time_jump():

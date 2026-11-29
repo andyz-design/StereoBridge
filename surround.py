@@ -164,6 +164,10 @@ def lfe_channel(frames: np.ndarray) -> np.ndarray:
     return np.zeros(len(frames), dtype=np.float32)
 
 
+_MAINS = {n: [i for i, name in enumerate(layout) if name != "LFE"]      # every column except the LFE
+          for n, layout in WINDOWS_LAYOUTS.items() if "LFE" in layout}
+
+
 def main_bass(frames: np.ndarray) -> np.ndarray:
     """Bass management input: the average of every main (non-LFE) channel Windows delivers.
 
@@ -172,7 +176,7 @@ def main_bass(frames: np.ndarray) -> np.ndarray:
     the source; nothing is synthesised.  An average never exceeds the loudest channel, so it cannot overload."""
     if frames.ndim != 2 or not frames.shape[1]:
         return np.zeros(len(frames), dtype=np.float32)
-    mains = np.delete(frames, 3, axis=1) if frames.shape[1] in (6, 8) else frames
+    mains = frames[:, _MAINS[frames.shape[1]]] if frames.shape[1] in _MAINS else frames
     return mains.mean(axis=1).astype(np.float32)
 
 
@@ -327,10 +331,11 @@ class GainRamp:
     def __init__(self, channels: int, ramp: int = 240):
         self.ramp = ramp
         self.current = np.ones(channels, dtype=np.float32)
+        self._unity = True                                      # `current` is 1.0 everywhere: nothing to scale
 
     def process(self, x: np.ndarray, target: np.ndarray) -> np.ndarray:
-        if np.array_equal(self.current, target):
-            if not (target == 1.0).all():
+        if (self.current == target).all():
+            if not self._unity:
                 x *= target
             return x
         n = len(x)
@@ -341,6 +346,7 @@ class GainRamp:
         curve[r:] = target
         x *= curve
         self.current = np.array(target, dtype=np.float32)
+        self._unity = bool((self.current == 1.0).all())
         return x
 
 
@@ -357,32 +363,39 @@ class Limiter:
         self.rate = rate
         self.gain = np.ones(channels, dtype=np.float32)
         self.reduction_db = np.zeros(channels, dtype=np.float32)   # for diagnostics
+        self.peak = np.zeros(channels, dtype=np.float32)           # per-channel peak of the block just returned
+        self._idle = True                                          # every gain is back at 1.0
 
     def process(self, x: np.ndarray) -> np.ndarray:
         n = len(x)
         if not n:
             return x
         peak = np.abs(x).max(axis=0)
-        need = np.where(peak > self.ceiling, self.ceiling / np.maximum(peak, 1e-9), 1.0).astype(np.float32)
-        if (need >= 1.0).all() and (self.gain >= 1.0).all():
-            self.reduction_db[:] = 0.0
+        if self._idle and peak.max() <= self.ceiling:
+            self.peak = peak
             return x                                            # fast path: nothing to do
+        need = np.where(peak > self.ceiling, self.ceiling / np.maximum(peak, 1e-9), 1.0).astype(np.float32)
         release = 1.0 - np.exp(-n / (self.release_s * self.rate))
         new = np.where(need < self.gain, need, self.gain + (need - self.gain) * release).astype(np.float32)
         new = np.minimum(new, 1.0)
-        for c in range(x.shape[1]):
-            g0, g1 = float(self.gain[c]), float(new[c])
-            if g0 == g1 == 1.0:
-                continue
-            if g1 < g0:                                         # attack: reach the new gain within ~1 ms
-                r = min(n, self.attack)
-                ramp = np.full(n, g1, dtype=np.float32)
-                ramp[:r] = np.linspace(g0, g1, r + 1, dtype=np.float32)[1:]
-            else:                                               # release: glide across the whole block
-                ramp = np.linspace(g0, g1, n + 1, dtype=np.float32)[1:]
-            x[:, c] *= ramp
+        # float32 rounding stops the release a hair below 1.0 (0.9999996), which kept the limiter working on
+        # every block for ever after the first loud peak.  Within a third of an int16 step: call it released.
+        new[new > 1.0 - 1e-5] = 1.0
+        # Every channel moves linearly from its old gain to the new one - within ~1 ms when the gain has
+        # to drop (attack), across the whole block when it recovers (release) - all channels in one go.
+        g0, g1 = self.gain.astype(np.float64), new.astype(np.float64)
+        length = np.where(g1 < g0, min(n, self.attack), n)
+        ramp = np.minimum(np.arange(1, n + 1, dtype=np.float64)[:, None], length)
+        ramp *= (g1 - g0) / length
+        ramp += g0
+        x *= ramp.astype(np.float32)
         self.gain = new
-        self.reduction_db = (-20.0 * np.log10(np.maximum(new, 1e-6))).astype(np.float32)
+        self._idle = bool((new >= 1.0).all())
+        if self._idle:
+            self.reduction_db = np.zeros(len(new), dtype=np.float32)
+        else:
+            self.reduction_db = (-20.0 * np.log10(np.maximum(new, 1e-6))).astype(np.float32)
+        self.peak = np.abs(x).max(axis=0)
         return x
 
 
@@ -411,25 +424,26 @@ class Declicker:
 # --------------------------------------------------------------------------------------
 # Packing
 # --------------------------------------------------------------------------------------
-def pack_roles(four: np.ndarray, first_frame: int, first_ms: float) -> dict[str, bytes]:
+def pack_roles(four: np.ndarray, first_frame: int, first_ms: float, roles=None) -> dict[str, bytes]:
     """One packet per receiver role.
 
     Header (12 bytes, little endian): u32 frame index | f64 source-clock ms.
     FL/FR/SL/SR (and FC / LFE, when the block has a 5th / 6th column) packets carry mono int16.  "REAR" carries
     interleaved int16 [SL0 SR0 SL1 SR1 ...] so one tablet can play both rear channels as a real stereo pair;
     "FRONT" does the same with [FL0 FR0 FL1 FR1 ...] for one device in front.
+
+    roles: build only these packets (the roles that have a listener); None builds every one.
     """
     header = struct.pack("<Id", first_frame & 0xFFFFFFFF, first_ms)
-    pcm = (np.clip(four, -1.0, 1.0) * 32767).astype("<i2")
-    out = {name: header + pcm[:, i].tobytes() for name, i in ALL_INDEX.items() if i < pcm.shape[1]}
-    rear = np.empty(pcm.shape[0] * 2, dtype="<i2")
-    rear[0::2] = pcm[:, ROLE_INDEX["SL"]]
-    rear[1::2] = pcm[:, ROLE_INDEX["SR"]]
-    out["REAR"] = header + rear.tobytes()
-    front = np.empty(pcm.shape[0] * 2, dtype="<i2")
-    front[0::2] = pcm[:, ROLE_INDEX["FL"]]
-    front[1::2] = pcm[:, ROLE_INDEX["FR"]]
-    out["FRONT"] = header + front.tobytes()
+    pcm = np.minimum(four, 1.0)                 # = np.clip(four, -1, 1), which costs twice as much per call
+    np.maximum(pcm, -1.0, out=pcm)
+    pcm *= 32767
+    pcm = pcm.astype("<i2")
+    out = {name: header + pcm[:, i].tobytes() for name, i in ALL_INDEX.items()
+           if i < pcm.shape[1] and (roles is None or name in roles)}
+    for name, left in (("REAR", ROLE_INDEX["SL"]), ("FRONT", ROLE_INDEX["FL"])):
+        if roles is None or name in roles:
+            out[name] = header + pcm[:, left:left + 2].tobytes()    # two neighbouring columns, row by row
     return out
 
 

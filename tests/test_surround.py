@@ -124,6 +124,37 @@ class TestPacking(unittest.TestCase):
         p = sr.pack_roles(np.zeros((1, 4), dtype=np.float32), (1 << 32) + 5, 1.0)
         self.assertEqual(struct.unpack("<Id", p["FL"][:12])[0], 5)
 
+    def test_only_the_requested_roles_are_packed(self):
+        rng = np.random.default_rng(7)
+        six = rng.uniform(-1.3, 1.3, (960, 6)).astype(np.float32)       # some samples beyond full scale
+        full = sr.pack_roles(six, 5, 2.0)
+        self.assertEqual(set(full), {"FL", "FR", "SL", "SR", "FC", "LFE", "REAR", "FRONT"})
+        some = sr.pack_roles(six, 5, 2.0, frozenset({"FR", "LFE", "REAR"}))
+        self.assertEqual(set(some), {"FR", "LFE", "REAR"})
+        for name, packet in some.items():
+            self.assertEqual(packet, full[name])
+        self.assertEqual(sr.pack_roles(six, 5, 2.0, frozenset()), {})
+
+    def test_packets_do_not_depend_on_the_memory_layout_of_the_block(self):
+        rng = np.random.default_rng(8)
+        six = rng.uniform(-1.3, 1.3, (960, 6)).astype(np.float32)
+        expect = np.clip(six, -1.0, 1.0) * 32767                        # truncated to int16, never wrapped
+        for block_ in (np.ascontiguousarray(six), np.asfortranarray(six)):
+            p = sr.pack_roles(block_, 0, 0.0)
+            for name, i in sr.ALL_INDEX.items():
+                np.testing.assert_array_equal(np.frombuffer(p[name][12:], dtype="<i2"), expect[:, i].astype("<i2"))
+            front = np.frombuffer(p["FRONT"][12:], dtype="<i2").reshape(-1, 2)
+            np.testing.assert_array_equal(front, expect[:, 0:2].astype("<i2"))      # FL0 FR0 FL1 FR1 ...
+            rear = np.frombuffer(p["REAR"][12:], dtype="<i2").reshape(-1, 2)
+            np.testing.assert_array_equal(rear, expect[:, 2:4].astype("<i2"))       # SL0 SR0 SL1 SR1 ...
+
+    def test_bass_management_input_matches_the_plain_definition(self):
+        rng = np.random.default_rng(9)
+        for channels in (1, 2, 4, 6, 8):
+            frames = rng.uniform(-1, 1, (960, channels)).astype(np.float32)
+            mains = np.delete(frames, 3, axis=1) if channels in (6, 8) else frames     # every channel but LFE
+            np.testing.assert_array_equal(sr.main_bass(frames), mains.mean(axis=1).astype(np.float32))
+
 
 class TestClockMap(unittest.TestCase):
     def test_smooths_jitter(self):

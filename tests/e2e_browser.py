@@ -554,7 +554,7 @@ class Demo51(srv.StereoBridge):
     def generator(self):
         self.set_source(6)
         freqs = (440, 660, 550, 50, 880, 1320)
-        nxt = time.monotonic()
+        nxt = srv.audio_clock()
         while not self.stop_flag.is_set():
             n = np.arange(self.frame_cursor, self.frame_cursor + srv.CHUNK, dtype=np.float64)
             if self.stereo:
@@ -565,7 +565,7 @@ class Demo51(srv.StereoBridge):
                 audio = np.column_stack([0.18 * np.sin(2 * np.pi * f * n / RATE) for f in freqs]).astype(np.float32)
             nxt += srv.CHUNK / RATE
             self.push_samples(audio, (nxt - srv.CHUNK / RATE) * 1000)
-            self.stop_flag.wait(max(0, nxt - time.monotonic()))
+            self.stop_flag.wait(max(0, nxt - srv.audio_clock()))
 
 
 async def scenario_sub_english(browser):

@@ -50,6 +50,72 @@ def test_limiter_is_transparent_below_the_ceiling():
     np.testing.assert_array_equal(x, y)
 
 
+def reference_limiter(x, state, ceiling=0.89, release_s=0.25, attack=48):
+    """The limiter written out one channel at a time: every channel glides linearly from its old gain to
+    the new one, within `attack` samples when the gain drops and across the whole block when it recovers."""
+    n = len(x)
+    peak = np.abs(x).max(axis=0)
+    need = np.where(peak > ceiling, ceiling / np.maximum(peak, 1e-9), 1.0).astype(np.float32)
+    release = 1.0 - np.exp(-n / (release_s * RATE))
+    new = np.where(need < state, need, state + (need - state) * release).astype(np.float32)
+    new = np.minimum(new, 1.0)
+    new[new > 1.0 - 1e-5] = 1.0                                 # fully released
+    for c in range(x.shape[1]):
+        g0, g1 = float(state[c]), float(new[c])
+        if g1 < g0:
+            r = min(n, attack)
+            ramp = np.full(n, g1, dtype=np.float32)
+            ramp[:r] = np.linspace(g0, g1, r + 1, dtype=np.float32)[1:]
+        else:
+            ramp = np.linspace(g0, g1, n + 1, dtype=np.float32)[1:]
+        x[:, c] *= ramp
+    return x, new
+
+
+def test_limiter_ramps_every_channel_exactly_like_the_per_channel_definition():
+    rng = np.random.default_rng(11)
+    for order in ("C", "F"):                                    # row-major and column-major blocks
+        lim, state = sr.Limiter(6), np.ones(6, dtype=np.float32)
+        for k in range(60):
+            n = int(rng.choice([960, 960, 480, 30]))            # 30 is shorter than the attack time
+            amp = rng.choice([0.2, 0.7, 0.95, 1.4, 2.2], size=6) * (k < 45)      # loud, then silence: release
+            x = (amp * rng.uniform(-1, 1, (n, 6))).astype(np.float32)
+            want, state = reference_limiter(x.copy(), state)
+            got = lim.process(np.array(x, order=order))
+            np.testing.assert_array_equal(got, want)
+            np.testing.assert_array_equal(lim.gain, state)
+            np.testing.assert_array_equal(lim.peak, np.abs(want).max(axis=0))    # what the level meters show
+            np.testing.assert_allclose(lim.reduction_db, -20 * np.log10(state), atol=1e-4)
+        assert (lim.gain < 1.0).any(), "the release takes longer than the silence that was fed"
+
+
+def test_limiter_lets_go_completely_once_the_loud_passage_is_over():
+    """The release used to stop at a gain of 0.9999996 (float32 rounding) and never reach 1.0: after the first
+    loud peak every block was scaled, by an inaudible amount, for as long as the server ran."""
+    lim = sr.Limiter(2)
+    lim.process(np.full((960, 2), 1.5, dtype=np.float32))
+    assert (lim.gain < 0.7).all() and (lim.reduction_db > 3).all()
+    quiet = sine(440, 0.5, channels=2)
+    for _ in range(200):                                        # 4 s: sixteen times the release time
+        out = lim.process(quiet.copy())
+    assert (lim.gain == 1.0).all() and not lim.reduction_db.any()
+    np.testing.assert_array_equal(out, quiet)                   # transparent again, bit for bit
+
+
+def test_gain_ramp_scales_steadily_after_the_ramp_and_not_at_all_at_unity():
+    ramp = sr.GainRamp(2, ramp=240)
+    ones = np.ones((960, 2), dtype=np.float32)
+    np.testing.assert_array_equal(ramp.process(ones.copy(), np.ones(2, dtype=np.float32)), ones)
+    half = np.array([0.5, 1.0], dtype=np.float32)
+    first = ramp.process(ones.copy(), half)
+    assert first[0, 0] < 1.0 and first[239, 0] == 0.5 and (np.diff(first[:240, 0]) < 0).all()   # glides down
+    assert (first[240:, 0] == 0.5).all() and (first[:, 1] == 1.0).all()
+    np.testing.assert_array_equal(ramp.process(ones.copy(), half.copy()), ones * half)          # then just scales
+    back = ramp.process(ones.copy(), np.ones(2, dtype=np.float32))
+    assert back[0, 0] > 0.5 and back[-1, 0] == 1.0
+    np.testing.assert_array_equal(ramp.process(ones.copy(), np.ones(2, dtype=np.float32)), ones)
+
+
 def test_soft_clip_is_identity_below_knee_and_bounded_above():
     x = np.array([[0.2, -0.85, 0.9, 1.4, -3.0]], dtype=np.float32)
     y = sr.soft_clip(x.copy())
@@ -89,6 +155,7 @@ def test_pause_and_resume_of_pc_audio_has_no_step(monkeypatch):
     """Windows stops delivering (nothing playing) and resumes: both seams are smoothed."""
     b = srv.StereoBridge("123456", False, renderer=sr.ChannelBedRenderer(center_mix=False))
     b.loop = Loop()
+    b.listening = frozenset({"SR"})                             # the role this test listens to
     sc, _ = fake_soundcard(b, 4, silent_after=8, silent_for=0.3)
     monkeypatch.setitem(sys.modules, "soundcard", sc)
     timer = threading.Timer(0.9, b.stop_flag.set)
