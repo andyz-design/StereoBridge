@@ -206,6 +206,7 @@ VALID_ROLES = ("FL", "FR", "FRONT", "FC", "LFE", "SL", "SR", "REAR", "CONTROL")
 PAIRS = {"FRONT": ("FL", "FR"), "REAR": ("SL", "SR")}     # one device playing two channels as a stereo pair
 DEVICE_KINDS = ("phone", "tablet", "desktop")
 JITTER_WAIT_S = 0.012          # how long a late Windows block is waited for before silence is inserted
+READER_REST_S = 0.008          # the loopback reader rests this long after a block that it had to wait for
 DIAG_KEYS = ("sr", "buf", "under", "fx", "ver", "ceil", "mode")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
 
@@ -662,13 +663,21 @@ class StereoBridge:
             boost_audio_thread()
             try:
                 while not self.stop_flag.is_set() and not quit_reader.is_set():
+                    asked = audio_clock()
                     audio = recorder.record(numframes=CHUNK)
+                    waited = audio_clock() - asked
                     if audio is None or len(audio) == 0:
                         continue
                     try:
                         blocks.put_nowait(np.asarray(audio, dtype=np.float32))
                     except queue.Full:
                         pass                                  # consumer is far behind: drop
+                    if waited > 0.002:
+                        # record() polls the sound card about once per millisecond until the block is
+                        # complete.  It had to wait, so we are level with the sound card, and what is
+                        # left over is less than one 10 ms device period: the next block cannot be
+                        # complete for another 10 ms.  Rest through most of that instead of polling.
+                        time.sleep(READER_REST_S)
             except BaseException as exc:                      # noqa: BLE001 - reported by the main loop
                 failure.append(exc)
 
