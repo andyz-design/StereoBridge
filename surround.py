@@ -370,6 +370,9 @@ class Limiter:
         release = 1.0 - np.exp(-n / (self.release_s * self.rate))
         new = np.where(need < self.gain, need, self.gain + (need - self.gain) * release).astype(np.float32)
         new = np.minimum(new, 1.0)
+        # float32 rounding stops the release a hair below 1.0 (0.9999996), which kept the limiter working on
+        # every block for ever after the first loud peak.  Within a third of an int16 step: call it released.
+        new[new > 1.0 - 1e-5] = 1.0
         for c in range(x.shape[1]):
             g0, g1 = float(self.gain[c]), float(new[c])
             if g0 == g1 == 1.0:

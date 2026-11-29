@@ -50,6 +50,19 @@ def test_limiter_is_transparent_below_the_ceiling():
     np.testing.assert_array_equal(x, y)
 
 
+def test_limiter_lets_go_completely_once_the_loud_passage_is_over():
+    """The release used to stop at a gain of 0.9999996 (float32 rounding) and never reach 1.0: after the first
+    loud peak every block was scaled, by an inaudible amount, for as long as the server ran."""
+    lim = sr.Limiter(2)
+    lim.process(np.full((960, 2), 1.5, dtype=np.float32))
+    assert (lim.gain < 0.7).all() and (lim.reduction_db > 3).all()
+    quiet = sine(440, 0.5, channels=2)
+    for _ in range(200):                                        # 4 s: sixteen times the release time
+        out = lim.process(quiet.copy())
+    assert (lim.gain == 1.0).all() and not lim.reduction_db.any()
+    np.testing.assert_array_equal(out, quiet)                   # transparent again, bit for bit
+
+
 def test_soft_clip_is_identity_below_knee_and_bounded_above():
     x = np.array([[0.2, -0.85, 0.9, 1.4, -3.0]], dtype=np.float32)
     y = sr.soft_clip(x.copy())
