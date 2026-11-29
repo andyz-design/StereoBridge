@@ -125,6 +125,15 @@ if ($Desktop) {
     New-Item -ItemType Directory -Force $binaries | Out-Null
     Copy-Item -LiteralPath $exe -Destination (Join-Path $binaries "stereobridge-server-$triple.exe") -Force
 
+    # Rust keeps the full path of every source file in the program (for its panic messages), and the
+    # crates are stored under the user's profile: without this the installer would name its builder.
+    $rustFlags = @()
+    if ($env:RUSTFLAGS) { $rustFlags += $env:RUSTFLAGS -split '\s+' | Where-Object { $_ } }
+    foreach ($dir in $env:USERPROFILE, $env:CARGO_HOME, $env:RUSTUP_HOME, $root) {
+        if ($dir) { $rustFlags += "--remap-path-prefix=$($dir.TrimEnd('\'))=." }
+    }
+    $env:CARGO_ENCODED_RUSTFLAGS = $rustFlags -join [string][char]0x1f
+
     Write-SB 'Building the desktop client installer (the first Rust build takes several minutes) ...'
     & pnpm --dir $client desktop:build --config (Join-Path $tauri 'tauri.bundle.conf.json')
     if ($LASTEXITCODE -ne 0) { Write-SB 'Building the desktop client failed.' 'Red'; exit 1 }
