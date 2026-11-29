@@ -6,6 +6,7 @@ Roles / logical output channels
 -------------------------------
 FL, FR  front left / front right     (e.g. iPhone, Android phone)
 SL, SR  surround (rear) left / right (e.g. one tablet playing both, role "REAR")
+FL+FR   one device playing both front channels as a stereo pair (role "FRONT", e.g. a laptop or TV speaker)
 FC      optional front centre        (the real centre channel of 5.1 / 7.1)
 LFE     optional subwoofer           (the real LFE channel of 5.1 / 7.1, plus - with bass management -
                                       the bass below 120 Hz of the main channels; low-passed at 120 Hz)
@@ -415,7 +416,8 @@ def pack_roles(four: np.ndarray, first_frame: int, first_ms: float) -> dict[str,
 
     Header (12 bytes, little endian): u32 frame index | f64 source-clock ms.
     FL/FR/SL/SR (and FC / LFE, when the block has a 5th / 6th column) packets carry mono int16.  "REAR" carries
-    interleaved int16 [SL0 SR0 SL1 SR1 ...] so one tablet can play both rear channels as a real stereo pair.
+    interleaved int16 [SL0 SR0 SL1 SR1 ...] so one tablet can play both rear channels as a real stereo pair;
+    "FRONT" does the same with [FL0 FR0 FL1 FR1 ...] for one device in front.
     """
     header = struct.pack("<Id", first_frame & 0xFFFFFFFF, first_ms)
     pcm = (np.clip(four, -1.0, 1.0) * 32767).astype("<i2")
@@ -424,6 +426,10 @@ def pack_roles(four: np.ndarray, first_frame: int, first_ms: float) -> dict[str,
     rear[0::2] = pcm[:, ROLE_INDEX["SL"]]
     rear[1::2] = pcm[:, ROLE_INDEX["SR"]]
     out["REAR"] = header + rear.tobytes()
+    front = np.empty(pcm.shape[0] * 2, dtype="<i2")
+    front[0::2] = pcm[:, ROLE_INDEX["FL"]]
+    front[1::2] = pcm[:, ROLE_INDEX["FR"]]
+    out["FRONT"] = header + front.tobytes()
     return out
 
 

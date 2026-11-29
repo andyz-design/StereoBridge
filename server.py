@@ -6,9 +6,9 @@ Test:      python server.py --demo         stereo test tones (L=440 Hz, R=660 Hz
            python server.py --probe        list audio devices and how many channels Windows exposes
            python server.py --play-test    play a per-channel test through the Windows default output
 
-Receiver roles (chosen on each device's web page): FL, FR, SL, SR, REAR (= SL+SR stereo pair on one
-device, e.g. a tablet), FC (front centre), LFE (subwoofer) and CONTROL (the control panel).  Old clients
-that send "L"/"R" still work.
+Receiver roles (chosen on each device's web page, or assigned from the control panel): FL, FR, SL, SR,
+FRONT (= FL+FR stereo pair on one device), REAR (= SL+SR stereo pair on one device, e.g. a tablet),
+FC (front centre), LFE (subwoofer) and CONTROL (the control panel).  Old clients that send "L"/"R" still work.
 
 Language: every message for people exists in Chinese and English.  The web page picks its own language;
 the console follows --lang, the STEREOBRIDGE_LANG environment variable, or the Windows display language.
@@ -42,7 +42,7 @@ import qr
 import surround as sr
 from surround import ALL_INDEX, ALL_ROLES, ROLE_INDEX, ROLES
 
-APP_VERSION = "4.1.0"           # keep in sync with APP_VERSION in web/index.html
+APP_VERSION = "4.2.0"           # keep in sync with APP_VERSION in web/index.html
 RATE = sr.RATE
 CHUNK = 960                     # 20 ms at 48 kHz
 FROZEN = bool(getattr(sys, "frozen", False))              # running as the packaged StereoBridge.exe
@@ -115,6 +115,37 @@ def enable_high_res_timer() -> None:
         pass
 
 
+def boost_audio_thread() -> None:
+    """Best effort, Windows only: put the calling thread in the multimedia class scheduler's "Pro Audio"
+    task (what DAWs and media players use), so a busy PC (games, browsers, builds) does not starve the
+    loopback capture.  A late capture is a hole in the sound of every device: the crackle people hear."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        task = wintypes.DWORD(0)
+        handle = ctypes.WinDLL("avrt").AvSetMmThreadCharacteristicsW("Pro Audio", ctypes.byref(task))
+        if not handle:
+            k32 = ctypes.windll.kernel32
+            k32.SetThreadPriority(k32.GetCurrentThread(), 2)          # THREAD_PRIORITY_HIGHEST
+    except Exception:                                   # noqa: BLE001 - best effort
+        pass
+
+
+def boost_process() -> None:
+    """Above-normal priority for the whole service (still below real-time): the websocket fan-out and the
+    capture both keep their 20 ms rhythm when the PC is busy."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00008000)    # ABOVE_NORMAL_PRIORITY_CLASS
+    except Exception:                                   # noqa: BLE001 - best effort
+        pass
+
+
 def _dumps(obj) -> str:
     """Compact JSON for the websocket (Chinese stays UTF-8 instead of 6-byte \\u escapes)."""
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
@@ -165,7 +196,11 @@ PIN_WINDOW_S = 60.0
 DELAY_MIN, DELAY_MAX = 220, 1200       # shared playback buffer, ms (same for every device)
 TRIM_LIMIT = 300                       # per-channel compensation, +/- ms
 GAIN_MAX = 1.5
-VALID_ROLES = ("FL", "FR", "FC", "LFE", "SL", "SR", "REAR", "CONTROL")
+VALID_ROLES = ("FL", "FR", "FRONT", "FC", "LFE", "SL", "SR", "REAR", "CONTROL")
+PAIRS = {"FRONT": ("FL", "FR"), "REAR": ("SL", "SR")}     # one device playing two channels as a stereo pair
+DEVICE_KINDS = ("phone", "tablet", "desktop")
+JITTER_WAIT_S = 0.012          # how long a late Windows block is waited for before silence is inserted
+DIAG_KEYS = ("sr", "buf", "under", "fx", "ver", "ceil", "mode")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
 
 
@@ -300,6 +335,9 @@ class Peer:
     latency: float | None = None       # device's own audio output latency (ms), reported by the page
     state: str = ""                    # status label in the page's own language (for people)
     code: str = ""                     # language-independent status: playing, buffering, waiting, ...
+    kind: str = ""                     # phone | tablet | desktop (from the page's user agent), for the room view
+    swap: bool | None = None           # stereo-pair devices: left/right swapped on the device
+    diag: dict | None = None           # the page's audio output: sample rate, buffer, underruns, effects level
     last_stats: float = 0.0
 
     @property
@@ -308,7 +346,7 @@ class Peer:
 
     @property
     def channels(self) -> int:
-        return 2 if self.role == "REAR" else 1
+        return 2 if self.role in PAIRS else 1
 
 
 @dataclass
@@ -328,7 +366,9 @@ def _clean_label(text) -> str:
 
 
 def _channel_set(role: str) -> set[str]:
-    return {"SL", "SR"} if role == "REAR" else ({role} if role in ALL_ROLES else set())
+    if role in PAIRS:
+        return set(PAIRS[role])
+    return {role} if role in ALL_ROLES else set()
 
 
 def join_qr(urls: list[str]) -> list[dict]:
@@ -600,6 +640,7 @@ class StereoBridge:
         quit_reader = threading.Event()
 
         def reader() -> None:
+            boost_audio_thread()
             try:
                 while not self.stop_flag.is_set() and not quit_reader.is_set():
                     audio = recorder.record(numframes=CHUNK)
@@ -616,6 +657,9 @@ class StereoBridge:
         thread.start()
         silence = np.zeros((CHUNK, count), dtype=np.float32)
         prev_real: list[bool | None] = [None]
+        # hiccups: silence that had to be inserted in the middle of audio (Windows' block came too late) and
+        # blocks dropped because the capture fell behind - each one is an audible crackle on every device
+        hic = {"holes": 0, "drops": 0, "pending": None, "tick": 0, "since": time.monotonic()}
 
         def next_block() -> tuple[np.ndarray, bool]:
             """(block, gap): gap marks a seam that is not continuous audio (see push_samples)."""
@@ -624,21 +668,46 @@ class StereoBridge:
                 block, real = blocks.get_nowait(), True
             except queue.Empty:
                 block, real = silence, False
+                if prev_real[0]:
+                    # In the middle of audio an empty queue nearly always means the next block is a few
+                    # ms late (thread scheduling), not that Windows went silent: wait a little for it
+                    # instead of cutting a 20 ms hole into the sound.
+                    try:
+                        block, real = blocks.get(timeout=JITTER_WAIT_S), True
+                    except queue.Empty:
+                        hic["pending"] = hic["tick"]
+            if real and hic["pending"] is not None:
+                if hic["tick"] - hic["pending"] <= 5:           # audio came straight back: it was a hole
+                    hic["holes"] += 1
+                hic["pending"] = None
             while real and blocks.qsize() > 4:                # behind real time: drop oldest, bound latency
                 try:
                     block = blocks.get_nowait()
                     dropped = True
+                    hic["drops"] += 1
                 except queue.Empty:
                     break
             gap = dropped or prev_real[0] is None or real != prev_real[0]
             prev_real[0] = real
             return block, gap
 
+        def report_hiccups() -> None:
+            if not (hic["holes"] or hic["drops"]) or time.monotonic() - hic["since"] < 10:
+                return
+            print(T(f"[AUDIO] 采集断续：最近 {time.monotonic() - hic['since']:.0f} 秒补了 {hic['holes']} 次静音、"
+                    f"丢了 {hic['drops']} 块（电脑太忙或声卡时钟不稳），各设备可能听到噼啪声",
+                    f"[AUDIO] Capture hiccups: {hic['holes']} silence fill(s), {hic['drops']} dropped block(s) in "
+                    f"the last {time.monotonic() - hic['since']:.0f} s (PC too busy or unstable sound card clock) - "
+                    f"devices may crackle"), flush=True)
+            hic["holes"] = hic["drops"] = 0
+            hic["since"] = time.monotonic()
+
         try:
             first = blocks.get(timeout=1.0)                   # normally start with real audio
             blocks.put_nowait(first)
         except (queue.Empty, queue.Full):
             pass
+        boost_audio_thread()
         next_deadline = time.monotonic()
         tick = 0
         while not self.stop_flag.is_set():
@@ -654,8 +723,10 @@ class StereoBridge:
             now = time.monotonic()
             if now - next_deadline > 0.1:                     # we were stalled: do not burst to catch up
                 next_deadline = now
+            hic["tick"] = tick
             block, gap = next_block()
             self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
+            report_hiccups()
             self.stop_flag.wait(max(0, next_deadline - time.monotonic()))
         thread.join(0.5)
 
@@ -763,7 +834,7 @@ class StereoBridge:
         self.levels[:] = 0.0
         devices = [{"id": p.ident, "role": p.role, "label": p.label, "ip": p.ip,
                     "rtt": p.rtt, "ahead": p.ahead, "latency": p.latency, "glitches": p.glitches,
-                    "state": p.state, "code": p.code,
+                    "state": p.state, "code": p.code, "kind": p.kind, "swap": p.swap, "diag": p.diag,
                     "age": round(now - p.last_stats, 1) if p.last_stats else None}
                    for p in sorted(self.clients, key=lambda p: p.ident)]
         red = self.limiter.reduction_db
@@ -800,7 +871,8 @@ class StereoBridge:
         # mistake when several phones are set up at once).  Same IP = a reconnect of the same device.
         duplicates = sorted({ch for p in self.clients if p.ip != ip for ch in _channel_set(p.role) & mine})
         peer = Peer(ws, role, asyncio.Queue(maxsize=QUEUE_PACKETS), ident=self.next_id, ip=ip,
-                    label=_clean_label(obj.get("device")))
+                    label=_clean_label(obj.get("device")),
+                    kind=obj.get("kind") if obj.get("kind") in DEVICE_KINDS else "")
         self.next_id += 1
         (self.controllers if peer.is_control else self.clients).add(peer)
         self.refresh_optional_roles()
@@ -833,6 +905,18 @@ class StereoBridge:
         peer.state = _clean_label(obj.get("state"))[:24]
         code = obj.get("code")
         peer.code = code if isinstance(code, str) and re.fullmatch(r"[a-z]{1,16}", code) else ""
+        swap = obj.get("swap")
+        peer.swap = swap if isinstance(swap, bool) and peer.role in PAIRS else None
+        diag = obj.get("diag")
+        if isinstance(diag, dict):
+            clean = {k: v for k, v in diag.items() if k in DIAG_KEYS and isinstance(v, (int, float, str))
+                     and not isinstance(v, bool) and len(str(v)) <= 24}
+            old = peer.diag or {}
+            if clean.get("buf") != old.get("buf") or clean.get("sr") != old.get("sr"):
+                print(f"[DEVICE] {peer.ip} ({peer.label or '?'}, {peer.kind or '?'}): {peer.role} "
+                      f"sample rate {clean.get('sr', '?')} Hz, output buffer {clean.get('buf', '?')}, "
+                      f"page {clean.get('ver', '?')}", flush=True)
+            peer.diag = clean
         g = _num(obj.get("glitches"), 0, 1e9)
         now = time.monotonic()
         if g is not None:
@@ -860,6 +944,33 @@ class StereoBridge:
         self.schedule_save()
         self.refresh_gain_vec()
         await self.broadcast_config(snap=True)
+
+    async def handle_device(self, obj: dict) -> bool:
+        """Control panel -> one playback device: change its role, swap its left/right, or make it identify
+        itself.  The device applies the change itself (a new role means it re-joins with that role), so the
+        PIN check, duplicate hints and audio routing all go through the normal paths."""
+        ident = obj.get("id")
+        if isinstance(ident, bool) or not isinstance(ident, int):
+            return False
+        target = next((p for p in self.clients if p.ident == ident), None)
+        if target is None:
+            return False
+        msg: dict = {"type": "device"}
+        role = obj.get("role")
+        if isinstance(role, str):
+            role = ROLE_ALIASES.get(role, role)
+            if role in VALID_ROLES and role != "CONTROL" and role != target.role:
+                msg["role"] = role
+        if isinstance(obj.get("swap"), bool):
+            msg["swap"] = obj["swap"]
+        if obj.get("identify") is True:
+            msg["identify"] = True
+        if len(msg) == 1:
+            return False
+        await self.tell(target, msg)
+        print(f"[PANEL] {target.ip} ({target.label or '?'}): {target.role} -> "
+              f"{ {k: v for k, v in msg.items() if k != 'type'} }", flush=True)
+        return True
 
     def schedule_test(self, which: str) -> bool:
         """Test tone(s) injected into the stream: one channel, or every channel clockwise (ALL).
@@ -916,6 +1027,8 @@ class StereoBridge:
                     await self.handle_reset()
                 elif kind == "calibrate" and peer.is_control:
                     self.start_calibration()
+                elif kind == "device" and peer.is_control:
+                    await self.handle_device(obj)
         finally:
             if peer is not None:
                 self.clients.discard(peer)
@@ -983,7 +1096,7 @@ class StereoBridge:
     # ------------------------------------------------------------------ microphone calibration
     def present_channels(self) -> list[str]:
         roles = {p.role for p in self.clients}
-        return [ch for ch in ALL_ROLES if ch in roles or (ch in ("SL", "SR") and "REAR" in roles)]
+        return [ch for ch in ALL_ROLES if any(ch in _channel_set(r) for r in roles)]
 
     def start_calibration(self) -> None:
         if not self.calibrating and self.loop is not None:
@@ -1093,6 +1206,7 @@ class StereoBridge:
     async def startup(self, app: web.Application) -> None:
         self.loop = asyncio.get_running_loop()
         enable_high_res_timer()
+        boost_process()
         target = self.capture_forever
         if self.demo:
             target = self.generator4 if self.demo_kind == "quad" else self.generator

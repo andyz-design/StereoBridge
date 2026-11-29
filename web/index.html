@@ -3,9 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0E0F11" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#F1EFEA" media="(prefers-color-scheme: light)">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#09080F">
 <meta name="description" content="StereoBridge：把手机和平板变成 Windows 电脑的多声道环绕声扬声器 / Turn phones and tablets into surround speakers for a Windows PC.">
 <title>StereoBridge · 多设备环绕声</title>
 <!-- Web fonts are an enhancement: loaded without blocking render, system fonts are used when offline. -->
@@ -21,15 +20,15 @@
 :root{
   color-scheme:dark;
   /* colour: warm graphite + signal orange */
-  --bg:#0E0F11; --surface:#17191C; --surface-2:#1F2226; --surface-3:#262A2F;
-  --line:#2C3036; --line-strong:#454A52;
-  --text:#F2F0EB; --text-2:#B4B0A8; --text-3:#8E8A82;
-  --accent:#FF6B2C; --accent-ink:#1C0D05; --accent-soft:rgba(255,107,44,.13); --accent-line:rgba(255,107,44,.55);
-  --ok:#3FC07F; --ok-soft:rgba(63,192,127,.12); --ok-line:rgba(63,192,127,.4);
-  --warn:#F2B544; --warn-soft:rgba(242,181,68,.12); --warn-line:rgba(242,181,68,.42);
-  --bad:#F05350; --bad-soft:rgba(240,83,80,.12);
+  --bg:#09080F; --surface:#12101C; --surface-2:#191628; --surface-3:#221E35;
+  --line:#2B2744; --line-strong:#463F6A;
+  --text:#EEF4FF; --text-2:#B9B5D9; --text-3:#8C87B3;
+  --accent:#FF3FD0; --accent-ink:#0A0612; --accent-soft:rgba(255,63,208,.14); --accent-line:rgba(255,63,208,.55);
+  --ok:#3BFFA8; --ok-soft:rgba(59,255,168,.1); --ok-line:rgba(59,255,168,.4);
+  --warn:#FFD23F; --warn-soft:rgba(255,210,63,.1); --warn-line:rgba(255,210,63,.42);
+  --bad:#FF4D6D; --bad-soft:rgba(255,77,109,.12);
   --idle:#6E6B66;
-  --track:#33373E; --thumb:#F2F0EB;
+  --track:#2E2948; --thumb:#F2F0EB;
   --shadow:0 1px 0 rgba(255,255,255,.04) inset,0 18px 40px -24px rgba(0,0,0,.7);
   --scrim:linear-gradient(180deg,rgba(14,15,17,.35) 0%,rgba(14,15,17,.78) 58%,#0E0F11 100%);
   --grain-opacity:.05;
@@ -56,23 +55,6 @@
   font-feature-settings:"cv11","ss01";
   background:var(--bg);color:var(--text);
   -webkit-text-size-adjust:100%;
-}
-@media (prefers-color-scheme: light){
-  :root{
-    color-scheme:light;
-    --bg:#F1EFEA; --surface:#FBFAF7; --surface-2:#F3F1EC; --surface-3:#EAE7E0;
-    --line:#DDD8CF; --line-strong:#C3BDB2;
-    --text:#17181A; --text-2:#55524C; --text-3:#6B6760;
-    --accent:#D9501A; --accent-ink:#FFFFFF; --accent-soft:rgba(217,80,26,.09); --accent-line:rgba(217,80,26,.55);
-    --ok:#1E8550; --ok-soft:rgba(30,133,80,.09); --ok-line:rgba(30,133,80,.38);
-    --warn:#A86F00; --warn-soft:rgba(168,111,0,.09); --warn-line:rgba(168,111,0,.4);
-    --bad:#C42D2A; --bad-soft:rgba(196,45,42,.08);
-    --idle:#8D8880;
-    --track:#D6D1C7; --thumb:#FFFFFF;
-    --shadow:0 1px 2px rgba(23,24,26,.05),0 18px 40px -28px rgba(23,24,26,.28);
-    --scrim:linear-gradient(180deg,rgba(14,15,17,.30) 0%,rgba(14,15,17,.72) 70%,rgba(14,15,17,.86) 100%);
-    --grain-opacity:.06;
-  }
 }
 
 /* ---------- base ---------- */
@@ -110,7 +92,7 @@ svg.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wi
 ::selection{background:var(--accent);color:var(--accent-ink)}
 
 /* ---------- layout ---------- */
-.layout{position:relative;z-index:1;width:min(100%,560px);margin:0 auto;display:grid;gap:var(--s4)}
+.layout{position:relative;z-index:2;width:min(100%,560px);margin:0 auto;display:grid;gap:var(--s4)}
 .workspace{display:grid;gap:var(--s4);align-items:start}
 .aside{display:grid;gap:var(--s4)}
 .card{
@@ -127,8 +109,12 @@ svg.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wi
   padding:var(--s6) var(--s5) var(--s5);min-height:216px;display:flex;flex-direction:column;justify-content:flex-end;
 }
 .masthead-media{position:absolute;inset:0;z-index:-2;background:
-  radial-gradient(70% 90% at 80% 10%,rgba(255,107,44,.22),transparent 60%),
+  radial-gradient(70% 90% at 80% 10%,rgba(197,155,255,.22),transparent 60%),
   linear-gradient(135deg,#202328,#0E0F11)}
+.masthead-media::after{content:"";position:absolute;inset:0;mix-blend-mode:color;   /* neon tint over the greyscale photo */
+  background:linear-gradient(115deg,rgba(255,63,208,.55),rgba(139,92,255,.35) 45%,rgba(143,168,255,.45))}
+.masthead::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;z-index:1;
+  background:linear-gradient(90deg,#8FA8FF,#FF3FD0 50%,#C59BFF);box-shadow:0 0 14px rgba(255,63,208,.8)}
 .masthead-media img{width:100%;height:100%;object-fit:cover;object-position:50% 35%;display:block;opacity:.62;filter:contrast(1.08)}
 .masthead-media .m-b{display:none}
 .layout.wide .masthead-media .m-a{display:none}
@@ -148,14 +134,14 @@ svg.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wi
   font:700 12px/1 var(--font-sans);letter-spacing:.06em;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   -webkit-tap-highlight-color:transparent;transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
 .masthead .brand{padding-right:64px}
-.lang-btn:hover{border-color:rgba(255,107,44,.7);background:rgba(14,15,17,.75)}
-.lang-btn:focus-visible{outline:2px solid #FF6B2C;outline-offset:2px}
+.lang-btn:hover{border-color:rgba(197,155,255,.7);background:rgba(14,15,17,.75)}
+.lang-btn:focus-visible{outline:2px solid #C59BFF;outline-offset:2px}
 .brand{display:flex;align-items:center;gap:var(--s2);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(242,240,235,.78);font-weight:600}
-.brand svg{width:22px;height:22px;stroke:#FF6B2C}
+.brand svg{width:22px;height:22px;stroke:#C59BFF}
 .display{font-size:clamp(30px,6.4vw,46px);line-height:1.04;font-weight:760;letter-spacing:-.025em;margin-top:var(--s3);color:#F7F5F0;
   font-variation-settings:"opsz" 32}
 .badge{display:inline-flex;align-items:center;justify-content:center;vertical-align:.32em;margin-left:.42em;padding:2px 10px;border-radius:var(--r-pill);
-  font:700 .36em/1.5 var(--font-mono);letter-spacing:.04em;color:#1C0D05;background:#FF6B2C}
+  font:700 .36em/1.5 var(--font-mono);letter-spacing:.04em;color:#fff;background:#C59BFF}
 .lede{margin-top:var(--s3);max-width:58ch;color:rgba(242,240,235,.82);font-size:14px}
 .steps{margin-top:var(--s5)}
 .steps ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--s2)}
@@ -163,7 +149,7 @@ svg.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wi
   display:inline-flex;align-items:center;gap:var(--s2);min-height:44px;padding:0 var(--s4) 0 var(--s2);border-radius:var(--r-pill);
   color:#F2F0EB;text-decoration:none;font-size:13px;font-weight:600;background:rgba(14,15,17,.48);border:1px solid rgba(242,240,235,.16);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
-.steps a:hover{border-color:rgba(255,107,44,.7);background:rgba(14,15,17,.7)}
+.steps a:hover{border-color:rgba(197,155,255,.7);background:rgba(14,15,17,.7)}
 .steps a span{font:700 11px/1 var(--font-mono);padding:6px 7px;border-radius:var(--r-pill);background:rgba(242,240,235,.12)}
 
 /* ---------- section headings ---------- */
@@ -210,6 +196,7 @@ label[for=r-SL] .plan{--p-SL:var(--plan-on)}
 label[for=r-SR] .plan{--p-SR:var(--plan-on)}
 label[for=r-LFE] .plan{--p-LFE:var(--plan-on)}
 label[for=r-REAR] .plan{--p-SL:var(--plan-on);--p-SR:var(--plan-on)}
+label[for=r-FRONT] .plan{--p-FL:var(--plan-on);--p-FR:var(--plan-on)}
 label[for=r-CONTROL] .plan{color:var(--plan-on)}
 
 /* ---------- pairing code ---------- */
@@ -421,7 +408,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .card{padding:var(--s6)}
   .switch{grid-template-columns:repeat(4,1fr)}
   .switch label.wide{grid-column:span 2}
-  .switch label[for=r-CONTROL]{grid-column:span 2}
+  .switch label[for=r-CONTROL]{grid-column:1/-1}
   .switch label:not(.wide){flex-direction:column;align-items:flex-start;justify-content:space-between;min-height:112px}
   .ctl-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -434,6 +421,377 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .ctl-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
   .console-top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--s4)}
 }
+/* =====================================================================================
+   Neon room layer: a blue-violet-pink gradient backdrop with slow sound waves, deep indigo glass cards,
+   and an isometric living room (role map + the control panel's room view) with magenta-lit speakers.
+   ===================================================================================== */
+:root{--neon-c:#A9BCFF;--neon-m:#FF3FD0;--neon-v:#8B7CFF;--cy-ink:#F4F6FF;--cy-dim:rgba(236,239,255,.68);
+  --bg:#0A0618;--surface:#140C30;--surface-2:#1B1040;--surface-3:#24154E;--line:rgba(61,165,255,.2);--line-strong:rgba(61,165,255,.4);
+  --text:#F4F1FF;--text-2:#CFC6F0;--text-3:#9C92C9;--accent:#FF2BD6;--accent-ink:#fff;--accent-soft:rgba(255,43,214,.16);--accent-line:rgba(255,43,214,.6);
+  --track:rgba(255,255,255,.16);--blue:#3DA5FF;--sun:linear-gradient(180deg,#FFE14D 0%,#FF9A3D 42%,#FF2E9A 100%)}
+html{background:#0A0618}
+body{background:transparent;background-image:none}
+body::after{display:none}
+body::before{opacity:.07;z-index:1}
+.bgfx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;
+  background:radial-gradient(70% 38% at 50% 100%,rgba(255,43,214,.42),transparent 72%),
+             radial-gradient(45% 38% at 22% 12%,rgba(160,40,200,.38),transparent 70%),
+             radial-gradient(42% 34% at 86% 38%,rgba(40,70,220,.3),transparent 70%),
+             linear-gradient(180deg,#08051A 0%,#160936 52%,#2A0A46 100%)}
+.bgfx::before{content:"";position:absolute;inset:0;opacity:.85;    /* stars */
+  background-image:radial-gradient(1.2px 1.2px at 24px 38px,#fff,transparent),radial-gradient(1px 1px at 132px 92px,#fff,transparent),
+    radial-gradient(1.6px 1.6px at 210px 22px,#ffd9f6,transparent),radial-gradient(1px 1px at 76px 170px,#fff,transparent),
+    radial-gradient(1.3px 1.3px at 180px 200px,#cfe6ff,transparent),radial-gradient(1px 1px at 250px 140px,#fff,transparent);
+  background-size:280px 240px;animation:nTwinkle 6s ease-in-out infinite alternate}
+@keyframes nTwinkle{to{opacity:.45}}
+.bgfx::after{content:"";position:absolute;left:-50%;right:-50%;bottom:-2%;height:42vh;   /* neon grid floor at the horizon */
+  background-image:linear-gradient(rgba(255,43,214,.7) 1.5px,transparent 1.5px),linear-gradient(90deg,rgba(255,43,214,.6) 1.5px,transparent 1.5px);
+  background-size:70px 46px;transform:perspective(320px) rotateX(62deg);transform-origin:50% 100%;
+  -webkit-mask:linear-gradient(to top,#000 10%,transparent 92%);mask:linear-gradient(to top,#000 10%,transparent 92%);
+  animation:nGrid 2.6s linear infinite;opacity:.55}
+@keyframes nGrid{to{background-position:0 46px,0 0}}
+.bgfx svg{position:absolute;left:0;bottom:4%;width:200%;height:180px;animation:nWave 22s linear infinite}
+.bgfx svg + svg{bottom:auto;top:10%;height:130px;opacity:.8;animation-duration:15s;animation-direction:reverse}
+.bgfx path{fill:none;vector-effect:non-scaling-stroke}
+@keyframes nWave{to{transform:translateX(-50%)}}
+
+.card{background:linear-gradient(165deg,rgba(18,10,44,.9),rgba(30,9,52,.9));border:1px solid rgba(61,165,255,.26);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 0 34px -14px rgba(61,165,255,.45),0 30px 60px -30px #000}
+.card-title{color:#3DA5FF}
+.card-title h2{color:#fff;letter-spacing:.02em;text-shadow:0 0 14px rgba(61,165,255,.45)}
+.step-no{color:#2A0A2E;background:var(--sun);border-color:transparent;box-shadow:0 0 14px rgba(255,46,154,.5)}
+.badge{background:var(--sun);color:#2A0A2E;box-shadow:0 0 18px rgba(255,46,154,.6)}
+.display{text-shadow:0 0 26px rgba(255,43,214,.55),0 0 2px rgba(61,165,255,.8)}
+button.primary:not(.stop){background:linear-gradient(100deg,#FFD84D,#FF8A3D 35%,#FF2E9A 70%,#C52BFF);color:#1E0620;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 26px -4px rgba(255,46,154,.75)}
+button.primary.stop{background:rgba(255,255,255,.08);color:var(--text);box-shadow:inset 0 0 0 1px rgba(255,63,208,.6)}
+.chip{background:rgba(61,165,255,.06);border-color:rgba(61,165,255,.32)}
+.chip:hover{background:rgba(255,63,208,.14);border-color:#FF3FD0}
+.chip.on{border-color:#FF3FD0;background:rgba(255,63,208,.2)}
+input[type=text]{background:rgba(6,4,20,.7);border-color:rgba(61,165,255,.35)}
+.row output{color:#fff;background:rgba(255,63,208,.18)}
+.meter i,.vu i{background:linear-gradient(90deg,#3DA5FF,#FF2BD6)}
+details,.subpanel,.stats div,.tips li{background:rgba(6,4,20,.45)}
+.ch{background:linear-gradient(165deg,rgba(18,10,44,.9),rgba(30,9,52,.9));border-color:rgba(61,165,255,.26)}
+
+/* role picker: the same room, tap the position (or its name) this device stands at */
+.spot-ctl{position:relative;display:flex;align-items:center;gap:var(--s3);min-height:62px;margin-top:var(--s3);padding:var(--s3) var(--s4);
+  border:1px solid rgba(61,165,255,.28);border-radius:12px;background:rgba(8,5,26,.5);color:var(--cy-dim);cursor:pointer;transition:border-color .2s,box-shadow .2s,background .2s}
+.spot-ctl .plan{width:38px;height:38px;flex:none;color:#FF8FE6}
+.spot-ctl .tile-text b{font-size:15px;color:#fff}
+.spot-ctl .tile-desc{font-size:12px;color:var(--cy-dim)}
+.spot-ctl:hover{border-color:#FF3FD0}
+.vh:checked+.spot-ctl{border-color:#FF3FD0;background:linear-gradient(100deg,rgba(255,63,208,.24),rgba(127,150,255,.14));box-shadow:0 0 24px rgba(255,63,208,.45)}
+.pick-caption{margin-top:var(--s3);font-size:13px;line-height:1.6;color:var(--text-2);min-height:22px}
+.pick-caption b{margin-right:8px;font-family:var(--font-mono);color:#FF8FE6}
+
+.room{position:relative;padding:0;overflow:visible;color:var(--cy-ink)}
+.room-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:var(--s2) var(--s5);padding:var(--s5) var(--s5) 0}
+.room .card-title{margin:0}
+.room-hint{font-size:12px;line-height:1.6;color:var(--cy-dim);max-width:62ch;margin-top:var(--s2)}
+.room-count{font:700 12px/1 var(--font-mono);letter-spacing:.1em;color:#fff;white-space:nowrap}
+.room-count::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:#FF3FD0;box-shadow:0 0 10px #FF3FD0;animation:pulse 1.4s ease-in-out infinite}
+
+/* ---------- the isometric stage ---------- */
+.stage{position:relative;margin:var(--s3) 0 0;aspect-ratio:1200/720;border-radius:16px;overflow:hidden;isolation:isolate;
+  background:radial-gradient(75% 45% at 50% 104%,rgba(255,43,214,.45),transparent 72%),radial-gradient(50% 45% at 80% 6%,rgba(60,80,230,.35),transparent 70%),
+             radial-gradient(40% 40% at 12% 20%,rgba(170,40,210,.3),transparent 70%),linear-gradient(180deg,#07051A 0%,#140A34 55%,#260A44 100%);
+  box-shadow:inset 0 0 0 1px rgba(61,165,255,.3),0 0 40px -16px rgba(61,165,255,.5),0 30px 60px -30px #000}
+.stage::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;opacity:.8;
+  background-image:radial-gradient(1.1px 1.1px at 18px 26px,#fff,transparent),radial-gradient(1px 1px at 120px 80px,#fff,transparent),
+    radial-gradient(1.5px 1.5px at 200px 30px,#ffd9f6,transparent),radial-gradient(1px 1px at 70px 150px,#cfe6ff,transparent);
+  background-size:240px 190px;-webkit-mask:linear-gradient(#000 30%,transparent 75%);mask:linear-gradient(#000 30%,transparent 75%)}
+.room .stage{margin:var(--s4)}
+.iso{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.leads{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;overflow:visible}
+.leads .lead{fill:none;stroke:#8EC9FF;stroke-width:1.5;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgba(61,165,255,.9));transition:stroke .2s}
+.leads .lead.hot{stroke:#FF5BE0;stroke-width:2;filter:drop-shadow(0 0 calc(3px + var(--lv,0) * 8px) #FF2BD6)}
+.leads .lead.void{stroke:rgba(142,201,255,.5);stroke-dasharray:5 4;filter:none}
+.leads .dot{fill:#fff}
+.leads .knee{fill:#0A0618;stroke:#8EC9FF;stroke-width:1.5}
+.leads .knee.hot{stroke:#FF5BE0;fill:#FF2BD6}
+.leads .knee.void{stroke:rgba(142,201,255,.5)}
+.leads .ping{fill:none;stroke:#FF5BE0;stroke-width:1.5;opacity:0;transform-box:fill-box;transform-origin:center}
+.leads .ping.hot{animation:leadPing 1.8s ease-out infinite}
+@keyframes leadPing{0%{transform:scale(.6);opacity:.95}100%{transform:scale(3.2);opacity:0}}
+.iso polygon{stroke-linejoin:round}
+.iso-waves{animation:isoWave 16s linear infinite}
+.iso-waves path{fill:none;stroke:rgba(61,165,255,.55);stroke-width:1.8;filter:drop-shadow(0 0 4px #3DA5FF)}
+.iso-waves .w1{stroke:rgba(255,43,214,.55);stroke-width:1.4;filter:drop-shadow(0 0 4px #FF2BD6)}
+.iso-waves .w2{stroke:rgba(200,120,255,.35);stroke-width:1}
+@keyframes isoWave{to{transform:translateX(-1200px)}}
+.iso-tiles{fill:none;stroke:rgba(255,43,214,.42);stroke-width:1}
+.iso-rug{fill:rgba(255,43,214,.08);stroke:rgba(255,43,214,.45)}
+.m-floor .ft{fill:url(#isoFloor)}.m-floor .fl{fill:#07061A}.m-floor .fr{fill:#050414}
+.m-floor polygon{stroke:#3DA5FF;stroke-width:1.5}
+.m-wall .fl{fill:rgba(61,165,255,.07);stroke:rgba(61,165,255,.7)}.m-wall .ft{fill:rgba(61,165,255,.5)}.m-wall .fr{fill:rgba(61,165,255,.18)}
+.m-wood polygon,.m-shelf polygon,.m-sofa polygon,.m-tv polygon,.m-stand polygon{stroke:#3DA5FF;stroke-width:1}
+.m-wood .ft,.m-shelf .ft{fill:#1A1544}.m-wood .fl,.m-shelf .fl{fill:#110E30}.m-wood .fr,.m-shelf .fr{fill:#0B0922}
+.m-sofa .ft{fill:#1E1850}.m-sofa .fl{fill:#141039}.m-sofa .fr{fill:#0D0B27}
+.m-tv .ft{fill:#141038}.m-tv .fl{fill:#05040F}.m-tv .fr{fill:#0E0B2A}
+.m-dev .ft{fill:#2C2366}.m-dev .fl{fill:#201A4E}.m-dev .fr{fill:#17123A}
+.m-dev polygon{stroke:#FF2BD6;stroke-width:1}
+.m-stand .ft{fill:#141036}.m-stand .fl{fill:#0E0B28}.m-stand .fr{fill:#09071C}
+.m-spk .ft{fill:#161040}.m-spk .fl{fill:#0C0828}.m-spk .fr{fill:#07051A}
+.tv-scr{fill:url(#isoTv)}
+.tv-wave{fill:none;stroke:url(#isoWaveG);stroke-width:2;stroke-dasharray:6 4;animation:isoDash 1.6s linear infinite}
+@keyframes isoDash{to{stroke-dashoffset:-20}}
+.tv-txt{fill:rgba(255,255,255,.6);font:700 10px var(--font-sans);letter-spacing:.06em;text-anchor:middle}
+.masthead{background:#0A0618;border-color:rgba(61,165,255,.3)}
+.masthead::before{background:linear-gradient(90deg,rgba(8,5,26,.92) 0%,rgba(30,8,56,.5) 60%,rgba(60,10,80,.15) 100%),linear-gradient(180deg,transparent 35%,rgba(42,10,70,.8) 100%)}
+.masthead-media{background:linear-gradient(135deg,#160936,#3A0A52)}
+.masthead-media img{opacity:.42}
+.lang-btn,.steps a{background:rgba(10,6,30,.6)!important;border-color:rgba(61,165,255,.35)!important}
+.scr{fill:url(#isoGlow)}
+.pc .scr{opacity:.9}
+.you-dot{fill:url(#isoYou);stroke:#fff;stroke-width:1.5}
+.you-txt{fill:#2A0A2E;font:800 11px var(--font-sans);text-anchor:middle}
+.you-dot{filter:drop-shadow(0 0 8px rgba(255,138,61,.9))}
+.you-rings circle,.spk .rings circle{fill:none;stroke-width:2;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;opacity:0}
+.you-rings circle{stroke:rgba(255,255,255,.8);animation:isoRing 3.3s ease-out infinite}
+.you-rings circle:nth-child(2){animation-delay:1.1s}.you-rings circle:nth-child(3){animation-delay:2.2s}
+@keyframes isoRing{0%{transform:scale(.35);opacity:calc(.35 + var(--lv,.5) * .65)}100%{transform:scale(1.7);opacity:0}}
+
+.spk{cursor:pointer;transition:filter .2s,opacity .2s}
+.spk polygon{stroke:#FF3FD0;stroke-width:1.5}
+.spk .m-stand polygon{stroke:rgba(61,165,255,.8);stroke-width:1}
+.spk .m-dev polygon{stroke:#FF3FD0}
+.spk .cone{fill:#05040F;stroke:#FF3FD0;stroke-width:1.2}
+.spk .cone-i{fill:#FF3FD0;opacity:.7}
+.spk .grille{stroke:#FF3FD0;stroke-width:1.2;stroke-dasharray:2 3}
+.spk .halo{fill:rgba(255,63,208,0);transition:fill .2s}
+.spk .rings circle{stroke:#FF7FE4}
+.spk.on{filter:drop-shadow(0 0 calc(3px + var(--lv,0) * 12px) rgba(255,63,208,calc(.5 + var(--lv,0) * .5)))}
+.spk.on .halo,.spk.me .halo{fill:rgba(255,63,208,.2)}
+.spk.live .rings circle,.spk.me .rings circle{animation:isoRing 2.4s ease-out infinite}
+.spk .rings circle:nth-child(2){animation-delay:.8s}.spk .rings circle:nth-child(3){animation-delay:1.6s}
+.spk .m-spk .ft{fill:#3A1452}
+.spk.on .m-spk .ft,.spk.me .m-spk .ft{fill:#FF2BD6}
+.spk .eq rect{fill:rgba(255,255,255,.85);transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(.25)}
+.spk.live .eq rect,.spk.me .eq rect{animation:isoEq .9s ease-in-out infinite alternate}
+@keyframes isoEq{0%{transform:scaleY(.15)}50%{transform:scaleY(1)}100%{transform:scaleY(.4)}}
+.spk .notch,.spk .cam{fill:#05040F}
+.spk .key{fill:rgba(255,255,255,.24)}.spk .key.pad{fill:rgba(255,255,255,.12)}
+.scr-wave{fill:none;stroke:#FFE14D;stroke-width:1.2}
+/* nothing connected: a blue hologram of the speaker, with a "+" to drop a device on */
+.spk.empty{animation:isoHolo 3s ease-in-out infinite}
+@keyframes isoHolo{50%{opacity:.6}}
+.spk.empty polygon,.spk.empty .m-stand polygon{stroke:#3DA5FF;stroke-dasharray:3 3;stroke-width:1.2}
+.spk.empty .ft,.spk.empty .fl,.spk.empty .fr,.spk.empty .m-spk .ft{fill:rgba(61,165,255,.07)}
+.spk.empty .cone{stroke:#3DA5FF;fill:none}.spk.empty .cone-i{fill:#3DA5FF;opacity:.5}
+.spk.empty .grille{stroke:#3DA5FF}
+.spk .plus{display:none}
+.spk.empty .plus{display:inline}
+.stage.narrow .spk .plus{display:none}
+.plus circle{fill:rgba(61,165,255,.18);stroke:#3DA5FF;stroke-width:1.5}
+.plus path{fill:none;stroke:#CFE6FF;stroke-width:2;stroke-linecap:round}
+.tv-glow{fill:#FF2BD6;opacity:.42}
+.led-strip{fill:none;stroke:#FF2BD6;stroke-width:3;stroke-linecap:round;filter:drop-shadow(0 0 6px #FF2BD6)}
+.m-pot polygon{stroke:#3DA5FF;stroke-width:1}.m-pot .ft{fill:#1A1544}.m-pot .fl{fill:#110E30}.m-pot .fr{fill:#0B0922}
+.plant path{fill:rgba(46,242,200,.16);stroke:#2EF2C8;stroke-width:1.2;filter:drop-shadow(0 0 3px rgba(46,242,200,.7))}
+.spk.me,.spk.over{filter:drop-shadow(0 0 9px #FF3FD0) drop-shadow(0 0 2px #fff)}
+.spk.over .halo{fill:rgba(255,255,255,.28)}
+.spk.dis{opacity:.4;cursor:not-allowed}
+.spk:hover{filter:drop-shadow(0 0 6px rgba(255,63,208,.9))}
+
+/* name tags: text on an underline, joined to the speaker by a leader line */
+.slot,.spot{position:absolute;z-index:3;bottom:calc(100% - var(--ay));width:19%;min-width:0;padding:0 2px 7px;
+  border-bottom:1.5px solid rgba(255,255,255,.85);color:#fff;transition:border-color .2s,box-shadow .2s,background .2s}
+.side-L{right:calc(100% - var(--ax));text-align:right}
+.side-R{left:var(--ax)}
+/* wide stages: HUD tags - a code chip, the device name in large type; the leader line draws the underline */
+.stage:not(.narrow) .slot,.stage:not(.narrow) .spot{border-bottom:0;padding:0 6px 10px;box-shadow:none;background:none}
+.stage.pick:not(.narrow) .vh:checked+.spot{box-shadow:none;background:none}
+.stage:not(.narrow) .slot-tag b,.stage:not(.narrow) .spot .tile-text b{padding:2px 7px;border-radius:5px;border:1px solid rgba(61,165,255,.55);
+  background:rgba(61,165,255,.14);color:#CFE6FF;font:800 11px/1.25 var(--font-mono);letter-spacing:.08em;text-shadow:none}
+.stage:not(.narrow) .slot.filled .slot-tag b,.stage.pick:not(.narrow) .vh:checked+.spot b{border-color:#FF2BD6;background:rgba(255,43,214,.22);color:#FFD0F6}
+.stage:not(.narrow) .slot-tag span{font-size:12px;color:rgba(236,239,255,.8)}
+.stage:not(.narrow) .spot .tile-name{font-size:14px;font-weight:650;color:#fff}
+.stage:not(.narrow) .spot:hover .tile-name{color:#FF9BEA}
+.stage:not(.narrow) .dev{display:inline-flex;width:auto;max-width:100%;background:none;border-color:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;min-height:0;padding:3px 5px}
+.stage:not(.narrow) .slot-devs{justify-items:start}
+.stage:not(.narrow) .side-L .slot-devs{justify-items:end}
+.stage:not(.narrow) .dev:hover{background:rgba(255,43,214,.14);border-color:rgba(255,43,214,.45)}
+.stage:not(.narrow) .dev-ico,.stage:not(.narrow) .dev-lv,.stage:not(.narrow) .dev-wave{display:none}
+.stage:not(.narrow) .dev-txt b{font-size:17px;font-weight:750;letter-spacing:.01em;text-shadow:0 0 14px rgba(255,43,214,.55)}
+.stage:not(.narrow) .slot-empty{font-size:12px;color:rgba(191,224,255,.6)}
+.stage:not(.narrow) .slot.over{background:rgba(255,43,214,.16);border-radius:10px}
+
+/* narrow stages: no leader lines; each speaker carries its code, and the tags become a list of cards below */
+.spk-code{display:none}
+.spk-code rect{fill:rgba(8,5,26,.9);stroke:#3DA5FF;stroke-width:1.5}
+.spk-code text{fill:#fff;font:800 24px var(--font-mono);text-anchor:middle;letter-spacing:.04em}
+.spk.me .spk-code rect,.spk.live .spk-code rect{fill:#FF3FD0;stroke:#fff}
+.spk.empty .spk-code rect{stroke-dasharray:5 4;stroke:rgba(255,140,232,.7)}
+.stage.narrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-content:start;aspect-ratio:auto;padding:0 10px 12px;
+  grid-template-areas:"scene scene" "FL FR" "FRONT FC" "SL SR" "REAR LFE"}
+.stage.narrow .iso{position:relative;inset:auto;grid-area:scene;height:auto;aspect-ratio:850/680;margin:0 -10px}
+.stage.narrow .leads{display:none}
+.stage.narrow .spk-code{display:inline}
+.stage.narrow .slot,.stage.narrow .spot{position:relative;left:auto;right:auto;bottom:auto;width:auto;text-align:left;
+  padding:9px 11px;border:1px solid rgba(61,165,255,.28);border-radius:12px;background:rgba(8,5,26,.55)}
+.stage.narrow.pick .vh:checked+.spot{border-color:#FF3FD0;background:rgba(255,63,208,.18);box-shadow:0 0 18px rgba(255,63,208,.45)}
+.stage.narrow .slot.filled{border-color:rgba(255,255,255,.4);box-shadow:0 0 calc(var(--lv,0) * 22px) rgba(255,63,208,calc(var(--lv,0)))}
+.stage.narrow .slot.over{border-color:#FF3FD0;background:rgba(255,63,208,.2)}
+/* phone in landscape: the room on the left, the position cards beside it, so both fit on one screen */
+.stage.narrow.land{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);align-items:center;padding:8px 10px 10px 0;
+  grid-template-areas:"scene FL FR" "scene FRONT FC" "scene SL SR" "scene REAR LFE"}
+.stage.narrow.land .iso{margin:0;align-self:center}
+.stage.narrow.land .slot,.stage.narrow.land .spot{padding:7px 9px}
+
+.spot{display:block;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.spot .tile-text{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px}
+.side-L .tile-text,.side-L .slot-tag{justify-content:flex-end}
+.stage.narrow .tile-text,.stage.narrow .slot-tag{justify-content:flex-start}
+.spot .tile-text b{font:800 14px/1.15 var(--font-mono);letter-spacing:.05em;color:#fff}
+.spot .tile-name{font-size:12px;color:rgba(236,239,255,.78)}
+.spot:hover{border-color:#FF8FE6}
+.stage.pick .vh:checked+.spot{border-color:#FF3FD0;box-shadow:0 2px 0 -0.5px #FF3FD0,0 8px 16px -8px rgba(255,63,208,.9)}
+.stage.pick .vh:checked+.spot b{color:#FF9BEA;text-shadow:0 0 10px rgba(255,63,208,.9)}
+.stage.pick .vh:checked+.spot::after{content:attr(data-me);position:absolute;top:auto;right:auto;width:auto;height:auto;bottom:calc(100% + 3px);left:0;padding:2px 8px;border-radius:999px;
+  font:800 9px/1.5 var(--font-mono);letter-spacing:.12em;white-space:nowrap;color:#fff;background:linear-gradient(90deg,#7F96FF,#FF3FD0);box-shadow:0 0 12px rgba(255,63,208,.7)}
+.stage.pick .vh:checked+.spot.side-L::after{left:auto;right:0}
+.stage.narrow.pick .vh:checked+.spot::after{left:auto;right:8px;bottom:auto;top:50%;transform:translateY(-50%)}
+.stage.pick .vh:focus-visible+.spot{outline:2px solid #fff;outline-offset:3px}
+.stage.pick .vh:disabled+.spot{cursor:not-allowed;opacity:.42}
+.stage.pick .vh:disabled:checked+.spot{opacity:1}
+
+.slot-tag{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 7px;font:800 12px/1.2 var(--font-mono);letter-spacing:.06em;color:#FF9BEA}
+.slot-tag b{color:inherit;font-weight:800}
+.slot-tag span{font:500 11px/1.2 var(--font-sans);letter-spacing:0;color:rgba(236,239,255,.72)}
+.slot-empty{margin-top:4px;font:500 11px/1.4 var(--font-sans);color:rgba(236,239,255,.45)}
+.slot.filled .slot-empty{display:none}
+.slot.opt:not(.filled){opacity:.8}
+.slot-devs{display:grid;gap:4px;margin-top:5px}
+.slot-devs:empty{display:none}
+.slot.filled{border-color:#fff;box-shadow:0 2px 0 -0.5px rgba(255,63,208,calc(var(--lv,0) * 1.2)),0 6px 18px -8px rgba(255,63,208,calc(var(--lv,0)))}
+.slot.over{border-color:#FF3FD0;background:rgba(255,63,208,.16);border-radius:8px 8px 0 0}
+.stage.dragmode .slot:not(.over){border-color:rgba(255,140,232,.8)}
+
+.dev{position:relative;display:flex;align-items:center;gap:8px;width:100%;min-height:42px;margin:0;padding:5px 8px;overflow:hidden;
+  border:1px solid rgba(61,165,255,.3);border-radius:10px;color:#fff;text-align:left;cursor:grab;background:rgba(8,5,26,.66);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s,opacity .2s}
+.side-L .dev{flex-direction:row-reverse;text-align:right}
+.stage.narrow .side-L .dev{flex-direction:row;text-align:left}
+.dev:hover{border-color:#FF3FD0;background:rgba(255,63,208,.2)}
+.dev:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.dev:active{cursor:grabbing}
+.dev.dragging{opacity:.3}
+.dev.pending{opacity:.65;border-style:dashed;animation:nBlink 1s ease-in-out infinite}
+@keyframes nBlink{50%{border-color:#FF3FD0}}
+.dev.enter{animation:nIn .5s var(--ease) both}
+@keyframes nIn{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
+.dev-ico{position:relative;z-index:1;width:20px;height:20px;flex:none;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;color:#fff}
+.dev-txt{position:relative;z-index:1;display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.25}
+.dev-txt b{font-size:13.5px;font-weight:650;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dev-txt small{font:500 10px/1.35 var(--font-mono);color:var(--cy-dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ddot{position:relative;z-index:1;flex:none;width:8px;height:8px;border-radius:50%;background:var(--idle)}
+.ddot.ok{background:#5CFFB8;box-shadow:0 0 8px #5CFFB8}
+.ddot.warn{background:#FFD23F;box-shadow:0 0 8px #FFD23F}
+.dev-lv{position:absolute;left:0;right:0;bottom:0;height:2px;transform-origin:left center;transform:scaleX(var(--lv,0));
+  background:linear-gradient(90deg,#8FA8FF,#FF3FD0);transition:transform .12s linear}
+.dev-wave{position:absolute;left:18px;top:50%;width:0;height:0;pointer-events:none}
+.side-L .dev-wave{left:auto;right:18px}
+.stage.narrow .side-L .dev-wave{left:18px;right:auto}
+.dev-wave i{position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:1.5px solid #FF7FE4;opacity:0}
+.dev.live .dev-wave i{animation:nPing 1.7s ease-out infinite}
+.dev.live .dev-wave i:nth-child(2){animation-delay:.85s;border-color:#A9BCFF}
+@keyframes nPing{0%{transform:scale(.5);opacity:calc(.25 + var(--lv,0) * .75)}100%{transform:scale(2.6);opacity:0}}
+.dev-ghost{position:fixed;z-index:80;width:210px;pointer-events:none;transform:translate(-50%,-50%) rotate(-3deg);flex-direction:row;text-align:left;
+  border-color:#FF3FD0;box-shadow:0 0 30px rgba(255,63,208,.8);background:rgba(30,30,110,.95)}
+
+.dev-pop{position:absolute;z-index:30;width:min(330px,calc(100% - 24px));padding:var(--s4);border:1px solid rgba(255,255,255,.22);border-radius:14px;
+  background:linear-gradient(165deg,rgba(20,10,48,.98),rgba(40,10,64,.98));color:var(--cy-ink);
+  box-shadow:0 0 0 1px rgba(255,63,208,.3) inset,0 24px 70px -12px rgba(40,10,100,.8),0 0 30px -10px rgba(255,63,208,.7);animation:rise .18s var(--ease) both}
+.pop-head{display:flex;align-items:center;gap:10px}
+.pop-head .dev-ico{width:24px;height:24px}
+.pop-head b{font-size:16px;font-weight:700;color:#fff;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop-close{margin-left:auto;flex:none;width:44px;height:44px;border:1px solid rgba(255,255,255,.22);border-radius:10px;background:transparent;color:#fff;font:500 20px/1 var(--font-sans);cursor:pointer}
+.pop-close:hover{border-color:#FF3FD0;color:#FF9BEA}
+.pop-sub{margin-top:6px;font:500 11px/1.5 var(--font-mono);color:var(--cy-dim);word-break:break-all}
+.pop-label{margin-top:var(--s4);font:700 10px/1 var(--font-mono);letter-spacing:.16em;color:#FF9BEA;text-transform:uppercase}
+.pop-roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:var(--s2)}
+.pop-roles button{min-height:44px;padding:0 4px;border:1px solid rgba(255,255,255,.22);border-radius:10px;background:rgba(255,255,255,.06);color:#fff;
+  font:700 12px/1.1 var(--font-mono);cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.pop-roles button:hover{border-color:#FF3FD0;box-shadow:0 0 12px rgba(255,63,208,.45)}
+.pop-roles button[aria-pressed=true]{background:linear-gradient(135deg,#7F96FF,#FF3FD0);border-color:transparent;box-shadow:0 0 16px rgba(255,63,208,.55)}
+.pop-roles button:focus-visible,.pop-acts button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.pop-swap{display:flex;align-items:center;gap:var(--s3);min-height:44px;margin-top:var(--s3);font-size:13px;font-weight:600;cursor:pointer}
+.pop-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:var(--s3)}
+.pop-acts button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 var(--s3);border:1px solid rgba(255,63,208,.5);
+  border-radius:10px;background:rgba(255,63,208,.12);color:#fff;font-size:13px;font-weight:650;cursor:pointer}
+.pop-acts button:hover{background:rgba(255,63,208,.26)}
+.pop-acts svg{width:16px;height:16px}
+.pop-stat{white-space:pre-line;margin-top:var(--s3);padding-top:var(--s3);border-top:1px dashed rgba(255,255,255,.2);font:500 11px/1.5 var(--font-mono);color:var(--cy-dim)}
+
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));z-index:90;transform:translateX(-50%);max-width:min(92vw,520px);padding:12px 18px;
+  border:1px solid rgba(255,255,255,.25);border-radius:12px;background:linear-gradient(165deg,rgba(20,10,48,.98),rgba(40,10,64,.98));color:#fff;font-size:14px;line-height:1.5;
+  box-shadow:0 0 30px rgba(255,63,208,.4);animation:rise .24s var(--ease) both}
+.flash{position:fixed;inset:0;z-index:85;pointer-events:none;
+  background:radial-gradient(circle at 50% 45%,rgba(255,63,208,.6),rgba(143,168,255,.35) 48%,transparent 76%);animation:nFlash .45s ease-in-out 4 alternate both}
+@keyframes nFlash{from{opacity:0}to{opacity:1}}
+
+/* desktop: the room map gets the full width; status and notes sit below it, side by side */
+@media (min-width:1024px){
+  .workspace{grid-template-columns:minmax(0,1fr)}
+  .aside{position:static;grid-template-columns:minmax(0,1fr)}
+  #panel{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:var(--s8);align-items:start}
+  #panel>.card-title,#panel>.panel-head,#panel>#msg{grid-column:1}
+  #panel>.stats{grid-column:2;grid-row:1/span 3;margin:0;align-self:center}
+  #panel>.tips{grid-column:1/-1}
+}
+/* control panel on a wide screen: every channel card in one row, a little more compact */
+@media (min-width:1200px){
+  .layout.wide .ctl-grid{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
+  .layout.wide .ch{padding:12px 12px 10px;border-radius:14px}
+  .layout.wide .ch-head{gap:8px}
+  .layout.wide .ch-plan{width:28px;height:28px}
+  .layout.wide .ch-head b{font-size:17px}
+  .layout.wide .ch-head span{font-size:11.5px}
+  .layout.wide .ch-dev{font-size:11px;min-height:32px;margin-top:8px;line-height:1.45}
+  .layout.wide .ch .row{margin-top:8px}
+  .layout.wide .ch .row label{font-size:12px}
+  .layout.wide .ch .row output{min-width:44px;font-size:11.5px;padding:2px 6px}
+  .layout.wide .ch-btns{gap:6px}
+  .layout.wide .ch-btns .chip{min-height:34px;padding:0 6px;font-size:12px;gap:4px}
+  .layout.wide .ch .bass-hint{font-size:10.5px;line-height:1.45}
+  .layout.wide .ch-stat{font-size:10px;margin-top:8px;padding-top:8px}
+  .layout.wide .card:not(.room){padding:var(--s5)}
+  .layout.wide .room .stage{max-width:1080px;margin:var(--s4) auto}
+}
+/* status: separate neon capsules, each with its own glow colour */
+.panel-head .pill{background:rgba(8,5,26,.6);border-color:rgba(61,165,255,.35)}
+.stats{grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;border:0;border-radius:0;background:none;overflow:visible}
+.stats div{position:relative;padding:10px 10px 10px 16px;border-radius:14px;border:1px solid rgba(61,165,255,.22);
+  background:linear-gradient(160deg,rgba(61,165,255,.08),rgba(255,43,214,.06))}
+.stats div::before{content:"";position:absolute;left:6px;top:11px;bottom:11px;width:3px;border-radius:3px;background:var(--c);box-shadow:0 0 8px var(--c)}
+.stats div:nth-child(1){--c:#3DA5FF}.stats div:nth-child(2){--c:#FF2BD6}.stats div:nth-child(3){--c:#FFD84D}.stats div:nth-child(4){--c:#A86BFF}.stats div:nth-child(5){--c:#FF6B8B}
+.stats dt{font:700 10px/1.2 var(--font-mono);letter-spacing:.12em;color:var(--text-3)}
+.stats dd{color:#fff;text-shadow:0 0 10px var(--c)}
+
+/* effect tiers, chosen by the script: fx-lite on slow devices (no blur, no glow filters, no moving background),
+   fx-off while this device plays audio (the page's audio runs on the main thread: animations there cause dropouts) */
+html.fx-lite .card,html.fx-lite .ch,html.fx-lite .dev,html.fx-lite .dev-pop,html.fx-lite .toast{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.fx-lite .bgfx svg,html.fx-lite .bgfx::after,html.fx-lite .tv-glow{display:none}
+html.fx-lite .bgfx::before,html.fx-lite .stage::before{animation:none}
+html.fx-lite .iso *,html.fx-lite .spk,html.fx-lite .leads *,html.fx-lite .display{filter:none!important}
+html.fx-lite .iso-waves,html.fx-lite .tv-wave,html.fx-lite .spk.empty,html.fx-lite .eq rect,html.fx-lite .you-rings circle,
+html.fx-lite .dev.live .dev-wave i,html.fx-lite .room-count::before{animation:none!important}
+html.fx-lite .eq rect{transform:scaleY(.6)}
+html.fx-off *,html.fx-off *::before,html.fx-off *::after{animation:none!important;transition:none!important}
+html.fx-off .flash{animation:nFlash .45s ease-in-out 4 alternate both!important}
+.stage.offscreen *{animation-play-state:paused!important}
+#fxChips .chip[aria-pressed=true]{border-color:#FF2BD6;background:rgba(255,43,214,.2)}
+
+@media (max-width:599px){
+  .room-head{padding:var(--s4) var(--s4) 0}
+  .room .stage{margin:var(--s3) var(--s2) var(--s2)}
+  .stage.pick{margin:var(--s3) calc(-1 * var(--s1)) 0}
+  .dev{min-height:42px;padding:5px 7px;gap:7px}
+  .dev-pop{position:fixed;left:12px!important;right:12px;top:auto!important;bottom:max(12px,env(safe-area-inset-bottom));width:auto;z-index:70}
+}
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation:none!important;transition:none!important}
@@ -441,8 +799,28 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 </style>
 </head>
 <body>
+<!-- Neon background: soft colour glows and two slowly moving sound waves (paths drawn by the script). -->
+<div class="bgfx" aria-hidden="true">
+  <svg viewBox="0 0 2400 180" preserveAspectRatio="none"><defs><linearGradient id="gw1" x1="0" x2="1"><stop offset="0" stop-color="#3DA5FF"/><stop offset=".5" stop-color="#FF2BD6"/><stop offset="1" stop-color="#3DA5FF"/></linearGradient></defs><path id="bgw1" stroke="#3DA5FF" stroke-width="1.6" opacity=".55"/><path id="bgw2" stroke="url(#gw1)" stroke-width="1.1" opacity=".55"/></svg>
+  <svg viewBox="0 0 2400 130" preserveAspectRatio="none"><path id="bgw3" stroke="#C06BFF" stroke-width="1.2" opacity=".35"/></svg>
+</div>
 <!-- Icon sprite: drawn on a 24 px grid, 1.75 px stroke, square caps (Aicher-style pictogram rules). -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="gScreen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8FA8FF" stop-opacity=".6"/><stop offset="1" stop-color="#FF3FD0" stop-opacity=".55"/></linearGradient>
+    <filter id="isoBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <linearGradient id="isoFloor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#140E3A"/><stop offset=".55" stop-color="#0B0824"/><stop offset="1" stop-color="#22093A"/></linearGradient>
+    <linearGradient id="isoTv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1A0B44"/><stop offset=".6" stop-color="#4A0E5E"/><stop offset="1" stop-color="#FF2E9A" stop-opacity=".75"/></linearGradient>
+    <linearGradient id="isoGlow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3DA5FF"/><stop offset=".55" stop-color="#8A4DFF"/><stop offset="1" stop-color="#FF2BD6"/></linearGradient>
+    <linearGradient id="isoWaveG" x1="0" x2="1"><stop offset="0" stop-color="#3DA5FF"/><stop offset=".5" stop-color="#FFE14D"/><stop offset="1" stop-color="#3DA5FF"/></linearGradient>
+    <linearGradient id="isoYou" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE14D"/><stop offset=".5" stop-color="#FF8A3D"/><stop offset="1" stop-color="#FF2E9A"/></linearGradient>
+    <linearGradient id="sw" x1="0" x2="1"><stop offset="0" stop-color="#8FA8FF"/><stop offset=".33" stop-color="#FF3FD0"/><stop offset=".66" stop-color="#8B5CFF"/><stop offset="1" stop-color="#8FA8FF"/></linearGradient>
+  </defs>
+  <symbol id="d-phone" viewBox="0 0 48 48"><rect x="14" y="3.5" width="20" height="41" rx="4.5" fill="none"/><rect x="17" y="9" width="14" height="28" rx="1.5" fill="url(#gScreen)" stroke="none"/><path d="M21 6.3h6" fill="none"/><circle cx="24" cy="40.6" r="1.4" fill="none"/></symbol>
+  <symbol id="d-tablet" viewBox="0 0 48 48"><rect x="3.5" y="10" width="41" height="28" rx="4" fill="none"/><rect x="8.5" y="14" width="31" height="20" rx="1.5" fill="url(#gScreen)" stroke="none"/><path d="M6 20v8M42 20v8" fill="none"/></symbol>
+  <symbol id="d-laptop" viewBox="0 0 48 48"><rect x="8.5" y="8.5" width="31" height="22" rx="2.5" fill="none"/><rect x="11.5" y="11.5" width="25" height="16" rx="1" fill="url(#gScreen)" stroke="none"/><path d="M3.5 34.5h41l-3 5h-35z" fill="none"/></symbol>
+  <symbol id="d-bar" viewBox="0 0 48 48"><rect x="3.5" y="17.5" width="41" height="13" rx="6.5" fill="url(#gScreen)" fill-opacity=".55"/><circle cx="13" cy="24" r="3" fill="none"/><circle cx="24" cy="24" r="3" fill="none"/><circle cx="35" cy="24" r="3" fill="none"/></symbol>
+  <symbol id="d-sub" viewBox="0 0 48 48"><rect x="8.5" y="4.5" width="31" height="39" rx="3.5" fill="none"/><circle cx="24" cy="27" r="10.5" fill="url(#gScreen)" fill-opacity=".65"/><circle cx="24" cy="27" r="4" fill="none"/><circle cx="24" cy="11" r="2" fill="none"/></symbol>
   <symbol id="i-logo" viewBox="0 0 24 24"><path d="M2.5 17.5c2.2-6.4 16.8-6.4 19 0" fill="none" stroke-width="2"/><path d="M6.5 17.5v-3.2M12 17.5v-5.6M17.5 17.5v-3.2" fill="none" stroke-width="2"/><path d="M2 20.5h20" fill="none" stroke-width="2"/></symbol>
   <symbol id="plan" viewBox="0 0 48 48">
     <rect x="3" y="3" width="42" height="42" rx="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/>
@@ -468,6 +846,9 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h3M11 17h9" fill="none"/><rect x="14" y="5" width="4" height="4" fill="none"/><rect x="7" y="15" width="4" height="4" fill="none"/></symbol>
   <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2.5 12h4l2.5-6.5 4.5 13 3-8.5 1.5 2h3.5" fill="none"/></symbol>
   <symbol id="i-speaker" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2" fill="none"/><circle cx="12" cy="14" r="3.6" fill="none"/><path d="M12 6.5v.6" fill="none"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2" fill="none"/><path d="M10.5 18.5h3" fill="none"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10" rx="1.2" fill="none"/><path d="M2 18.5h20" fill="none"/></symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none"/><circle cx="12" cy="12" r="1.8" fill="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" fill="none"/></symbol>
   <symbol id="i-sub" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none"/><circle cx="12" cy="12" r="5" fill="none"/><circle cx="12" cy="12" r="1.6" fill="none"/></symbol>
   <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h3l2.5-6 4 12 3-9 2 3h3.5" fill="none"/></symbol>
   <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none"/><path d="M4.5 3.5v4h4" fill="none"/></symbol>
@@ -488,7 +869,7 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
     <div class="speedlines" aria-hidden="true"><i></i><i></i><i></i></div>
     <button type="button" id="langBtn" class="lang-btn" lang="en" aria-label="Switch to English">EN</button>
     <div class="brand"><svg class="ico" aria-hidden="true"><use href="#i-logo"/></svg><span data-i18n="brand">Multi-device surround · 局域网多声道</span></div>
-    <h1 class="display">StereoBridge<span class="badge">4.1</span></h1>
+    <h1 class="display">StereoBridge<span class="badge">4.2</span></h1>
     <p class="lede" data-i18n="lede">把手机和平板变成 Windows 电脑的环绕声扬声器：前面两部手机播放前左/前右，后面一台平板播放后左+后右，还可以加前中和低音炮。只用两部手机时，仍是左右立体声。</p>
     <nav class="steps" aria-label="使用步骤" data-i18n-attr="aria-label:navSteps">
       <ol>
@@ -504,24 +885,27 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
       <h2 id="setupTitle" class="sr-only" data-i18n="setupTitle">连接设置</h2>
       <fieldset id="roleGroup" class="block">
         <legend class="step" data-i18n="roleLegend"><span class="step-no">01</span>这台设备的角色<span class="step-hint" data-i18n="roleHint">每台设备选不同的角色</span></legend>
-        <div class="switch">
+        <div class="stage pick" id="pick">
           <input class="vh" type="radio" name="role" id="r-FL" value="FL" checked>
-          <label for="r-FL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FL</b><span class="tile-name" data-i18n="nFL">前左</span></span></label>
+          <label class="spot" for="r-FL"><span class="tile-text"><b>FL</b><span class="tile-name" data-i18n="nFL">前左</span></span></label>
           <input class="vh" type="radio" name="role" id="r-FR" value="FR">
-          <label for="r-FR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FR</b><span class="tile-name" data-i18n="nFR">前右</span></span></label>
+          <label class="spot" for="r-FR"><span class="tile-text"><b>FR</b><span class="tile-name" data-i18n="nFR">前右</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-FRONT" value="FRONT">
+          <label class="spot" for="r-FRONT"><span class="tile-text"><b>FL+FR</b><span class="tile-name" data-i18n="nFRONT">前置立体声</span></span></label>
           <input class="vh" type="radio" name="role" id="r-FC" value="FC">
-          <label class="wide" for="r-FC"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>FC</b><span class="tile-name" data-i18n="nFCopt">前中（可选）</span><span class="tile-desc" data-i18n="dFC">放在中间的设备，例如电脑自己的喇叭，播放真正的中置声道</span></span></label>
-          <input class="vh" type="radio" name="role" id="r-SL" value="SL">
-          <label for="r-SL"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL</b><span class="tile-name" data-i18n="nSL">后左</span></span></label>
-          <input class="vh" type="radio" name="role" id="r-SR" value="SR">
-          <label for="r-SR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SR</b><span class="tile-name" data-i18n="nSR">后右</span></span></label>
-          <input class="vh" type="radio" name="role" id="r-REAR" value="REAR">
-          <label class="wide" for="r-REAR"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>SL + SR</b><span class="tile-name" data-i18n="nREAR">后置立体声</span><span class="tile-desc" data-i18n="dREAR">平板：一台设备同时播放后左和后右</span></span></label>
+          <label class="spot" for="r-FC"><span class="tile-text"><b>FC</b><span class="tile-name" data-i18n="nFCopt">前中（可选）</span></span></label>
           <input class="vh" type="radio" name="role" id="r-LFE" value="LFE">
-          <label class="wide" for="r-LFE"><svg class="plan" aria-hidden="true"><use href="#plan"/></svg><span class="tile-text"><b>LFE</b><span class="tile-name" data-i18n="nLFEopt">低音炮（可选）</span><span class="tile-desc" data-i18n="dLFE">接了低音音箱或大蓝牙音箱的设备，播放低频效果声道和各声道的重低音</span></span></label>
-          <input class="vh" type="radio" name="role" id="r-CONTROL" value="CONTROL">
-          <label class="wide" for="r-CONTROL"><svg class="plan" aria-hidden="true"><use href="#plan-ctl"/></svg><span class="tile-text"><b data-i18n="nCONTROL">控制面板</b><span class="tile-desc" data-i18n="dCONTROL">查看各声道的音量、状态，并统一调节</span></span></label>
+          <label class="spot" for="r-LFE"><span class="tile-text"><b>LFE</b><span class="tile-name" data-i18n="nLFEopt">低音炮（可选）</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-SL" value="SL">
+          <label class="spot" for="r-SL"><span class="tile-text"><b>SL</b><span class="tile-name" data-i18n="nSL">后左</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-SR" value="SR">
+          <label class="spot" for="r-SR"><span class="tile-text"><b>SR</b><span class="tile-name" data-i18n="nSR">后右</span></span></label>
+          <input class="vh" type="radio" name="role" id="r-REAR" value="REAR">
+          <label class="spot" for="r-REAR"><span class="tile-text"><b>SL+SR</b><span class="tile-name" data-i18n="nREAR">后置立体声</span></span></label>
         </div>
+        <input class="vh" type="radio" name="role" id="r-CONTROL" value="CONTROL">
+        <label class="spot-ctl" for="r-CONTROL"><svg class="plan" aria-hidden="true"><use href="#plan-ctl"/></svg><span class="tile-text"><b data-i18n="nCONTROL">控制面板</b><span class="tile-desc" data-i18n="dCONTROL">查看各声道的音量、状态，并统一调节</span></span></label>
+        <p id="pickCaption" class="pick-caption" aria-live="polite"></p>
       </fieldset>
 
       <div id="pinBlock" class="block">
@@ -533,22 +917,22 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
         </div>
       </div>
 
-      <section id="tablet" class="subpanel" hidden aria-label="平板后置立体声工具" data-i18n-attr="aria-label:tabletAria">
-        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-tablet"/></svg><h2 data-i18n="nREAR2">平板后置立体声</h2></div>
-        <p data-i18n="tabletP">平板横放在头部后方，左侧喇叭播放后左 SL，右侧喇叭播放后右 SR。先用下面的测试确认左右没有反。</p>
-        <p class="sub" data-i18n="tabletSub1" data-i18n-html><b>① 本机喇叭测试</b>（不需要连接电脑）：应分别从平板的左侧、右侧发声。</p>
+      <section id="tablet" class="subpanel" hidden aria-label="立体声设备工具" data-i18n-attr="aria-label:tabletAria">
+        <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-tablet"/></svg><h2 id="pairTitle">平板后置立体声</h2></div>
+        <p id="pairDesc"></p>
+        <p class="sub" data-i18n="tabletSub1" data-i18n-html><b>① 本机喇叭测试</b>（不需要连接电脑）：应分别从设备的左侧、右侧发声。</p>
         <div class="chips">
           <button type="button" class="chip" id="spkL" data-i18n="spkL"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试左喇叭</button>
           <button type="button" class="chip" id="spkR" data-i18n="spkR"><svg class="ico" aria-hidden="true"><use href="#i-speaker"/></svg>测试右喇叭</button>
         </div>
-        <p class="sub" data-i18n="tabletSub2" data-i18n-html><b>② 系统声道测试</b>（需要先连接）：经电脑路由播放，验证 SL 和 SR 真的是两路独立声音。</p>
+        <p class="sub" data-i18n="tabletSub2" data-i18n-html><b>② 系统声道测试</b>（需要先连接）：经电脑路由播放，验证左右两个声道真的是两路独立声音。</p>
         <div class="chips">
-          <button type="button" class="chip" id="sysSL" data-i18n="sysSL"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后左 SL</button>
-          <button type="button" class="chip" id="sysSR" data-i18n="sysSR"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg>测试后右 SR</button>
+          <button type="button" class="chip" id="sysSL"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg><span id="sysSLText">测试后左 SL</span></button>
+          <button type="button" class="chip" id="sysSR"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg><span id="sysSRText">测试后右 SR</span></button>
         </div>
         <label class="swap"><input type="checkbox" class="toggle" id="swapLR"> <span data-i18n="swapLabel">交换左右声道</span> <span id="swapState" class="swap-state"></span></label>
         <p id="tabletMsg" role="status" aria-live="polite"></p>
-        <p class="hint" data-i18n="swapHint">如果「左喇叭」测试听起来在右边（有些设备横放后喇叭方向会随屏幕旋转），或者 SL 测试从右边响，就勾选「交换左右声道」。</p>
+        <p class="hint" id="swapHint"></p>
       </section>
 
       <details id="adv">
@@ -569,8 +953,24 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
           <p class="hint" data-i18n="trimHint">两台设备听起来对不齐时，把声音偏早的那一台调大（更晚播放），每次 20–50 ms。更方便的是在控制面板里点「自动校准」，或为每个声道单独调整。每台设备自身的输出延迟（包括蓝牙）已自动补偿。</p>
 
           <div id="hpfRow">
-            <label class="inline" style="margin-top:var(--s5)"><input type="checkbox" class="toggle" id="hpf"> <span data-i18n="hpfLabel">低音保护（减少小喇叭破音）</span></label>
+            <label class="inline" style="margin-top:var(--s5)"><input type="checkbox" class="toggle" id="hpf"> <span data-i18n="hpfLabel">小喇叭保护（去掉喇叭放不出的重低音，减少破音）</span></label>
             <p class="hint" data-i18n="hpfHint">滤掉手机 / 平板喇叭放不出来的重低音（120 Hz 以下），避免喇叭被推到失真。手机和平板默认开启；接了蓝牙音箱或耳机想保留低音时可以关掉。</p>
+          </div>
+          <div id="ceilRow" style="margin-top:var(--s6)">
+            <div class="row"><label for="ceil" data-i18n="ceilLabel">喇叭最大音量</label><output id="ceilValue" for="ceil">100%</output></div>
+            <input id="ceil" type="range" min="30" max="100" step="1" value="100">
+            <div class="chips"><button type="button" class="chip" id="ceilTest"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg><span data-i18n="ceilTest">试听最大音量</span></button></div>
+            <p class="hint" data-i18n="ceilHint">先把这台设备的系统音量调到平时用的大小，再点「试听最大音量」：听到破音、沙沙或噼啪声，就把滑块往左调，直到试听干净为止。播放时最响的部分不会超过这个上限，小声的部分不受影响；输出永远不会削波。</p>
+          </div>
+          <div id="fxRow" style="margin-top:var(--s6)">
+            <div class="row"><label data-i18n="fxLabel">动画效果</label><output id="fxNow"></output></div>
+            <div class="chips" id="fxChips">
+              <button type="button" class="chip" data-fx="auto" data-i18n="fxAuto">自动</button>
+              <button type="button" class="chip" data-fx="full" data-i18n="fxFull">完整</button>
+              <button type="button" class="chip" data-fx="lite" data-i18n="fxLite">精简</button>
+              <button type="button" class="chip" data-fx="off" data-i18n="fxOff">关闭</button>
+            </div>
+            <p class="hint" data-i18n="fxHint">自动：设备性能不够时自动减少动画；本机播放时暂停装饰动画，优先保证声音流畅。平板卡顿或有杂音时可以选「关闭」。</p>
           </div>
         </div>
       </details>
@@ -610,12 +1010,34 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
       <section id="lfeNote" class="card" hidden aria-label="低音炮 LFE 设备说明" data-i18n-attr="aria-label:lfeAria">
         <div class="subpanel-head"><svg class="ico" aria-hidden="true"><use href="#i-sub"/></svg><h2 data-i18n="lfeTitle">低音炮 LFE</h2></div>
         <p data-i18n="lfeP" data-i18n-html>低音炮播放 5.1 / 7.1 里的<b>低频效果声道（LFE）</b>；开启低音管理（默认）时，还会加上各声道 120 Hz 以下的重低音，这样普通立体声音乐也有低音。电脑已做 120 Hz 低通，这台设备只会收到低频。</p>
-        <p class="hint" style="margin-top:var(--s3)" data-i18n="lfeHint" data-i18n-html><b>手机自带喇叭放不出低音：</b>请把这台设备连到有源低音音箱、功放或大尺寸蓝牙音箱上（蓝牙延迟会自动补偿），放在地面或墙角效果最好。这台设备上的「低音保护」会自动关闭。</p>
+        <p class="hint" style="margin-top:var(--s3)" data-i18n="lfeHint" data-i18n-html><b>手机自带喇叭放不出低音：</b>请把这台设备连到有源低音音箱、功放或大尺寸蓝牙音箱上（蓝牙延迟会自动补偿），放在地面或墙角效果最好。这台设备上的「小喇叭保护」会自动关闭。</p>
       </section>
     </aside>
   </div>
 
   <section id="ctl" hidden aria-label="环绕声控制面板" data-i18n-attr="aria-label:ctlAria">
+    <div id="room" class="card room">
+      <div class="room-head">
+        <div>
+          <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-sliders"/></svg><h2 id="roomTitle" data-i18n="roomTitle">房间布局</h2></div>
+          <p class="room-hint" data-i18n="roomHint">已连接的设备会按声道自动出现在对应位置。把设备拖到另一个位置即可更换声道；点一下设备可以交换左右、定位或测试。</p>
+        </div>
+        <span id="roomCount" class="room-count" aria-live="polite"></span>
+      </div>
+      <div id="stage" class="stage"></div>
+      <div id="devPop" class="dev-pop" hidden role="dialog" aria-labelledby="popName">
+        <div class="pop-head"><svg class="dev-ico" aria-hidden="true"><use id="popIco" href="#i-phone"/></svg><b id="popName"></b><button type="button" class="pop-close" id="popClose" aria-label="关闭">×</button></div>
+        <div class="pop-sub" id="popSub"></div>
+        <div class="pop-label" id="popRoleLabel">声道 / 角色</div>
+        <div class="pop-roles" id="popRoles"></div>
+        <label class="pop-swap" id="popSwapRow"><input type="checkbox" class="toggle" id="popSwap"> <span id="popSwapText">交换左右</span></label>
+        <div class="pop-acts">
+          <button type="button" id="popIdentify"><svg class="ico" aria-hidden="true"><use href="#i-locate"/></svg><span id="popIdentifyText">定位设备</span></button>
+          <button type="button" id="popTest"><svg class="ico" aria-hidden="true"><use href="#i-wave"/></svg><span id="popTestText">测试</span></button>
+        </div>
+        <div class="pop-stat" id="popStat"></div>
+      </div>
+    </div>
     <div class="console-top">
       <div class="card ctl-shared ctl-master console-master">
         <div class="card-title"><svg class="ico" aria-hidden="true"><use href="#i-volume"/></svg><h2 data-i18n="masterTitle">总音量（同时控制所有声道）</h2></div>
@@ -657,17 +1079,26 @@ button.primary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
     <p class="note"><span data-i18n="footNote">手机播放的是单声道：所选声道会同时从手机两侧扬声器输出，请给每台设备选不同的角色。同步是近似对齐，不是毫秒级。切到后台或锁屏后音频可能被系统暂停。</span><span id="wakeNote"></span></p>
   </footer>
 </main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="flash" class="flash" hidden aria-hidden="true"></div>
 
 <script>
 'use strict';
-const APP_VERSION = '4.1.0';     // must match server.APP_VERSION; a mismatch asks the user to reload
+const APP_VERSION = '4.2.0';     // must match server.APP_VERSION; a mismatch asks the user to reload
 const RATE = 48000, CAPACITY = RATE * 5;
 const ROLES = ['FL', 'FR', 'SL', 'SR', 'FC', 'LFE'];
 const OPTIONAL = ['FC', 'LFE'];  // without such a device the centre is folded into FL/FR, LFE is dropped
+const PAIRS = {FRONT: ['FL', 'FR'], REAR: ['SL', 'SR']};   // one device playing two channels as a stereo pair
 const $ = (id) => document.getElementById(id);
 const UA = navigator.userAgent || '';
 const IS_IOS = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && navigator.maxTouchPoints > 1);
-const IS_MOBILE = IS_IOS || /Android|Mobile|HarmonyOS/.test(UA);
+// Android / HarmonyOS tablets often browse in "desktop site" mode and then claim to be a Linux PC
+// ("X11; Linux x86_64"); a touch screen gives them away.  Treated as the tablets they are: bigger audio
+// buffer, speaker protection, lighter effects.
+const IS_DESKTOP_MODE_TABLET = !IS_IOS && /X11|Linux/.test(UA) && !/Android/.test(UA) && navigator.maxTouchPoints > 1;
+const IS_MOBILE = IS_IOS || IS_DESKTOP_MODE_TABLET || /Android|Mobile|HarmonyOS/.test(UA);
+const PAGE_VER = APP_VERSION;
+const OUT_MODE = IS_MOBILE ? 'playback' : 'interactive';
 // Phones get a bigger ScriptProcessor buffer: a 2048-frame (43 ms) buffer underruns - crackles - as soon as
 // a low-end phone's main thread is busy for a moment.  The extra delay is compensated (see audibleDelay).
 const BUFFER_SIZE = IS_MOBILE ? 4096 : 2048;
@@ -700,13 +1131,16 @@ const EN = {
   nFCopt: 'Centre (optional)', dFC: 'A device in the middle, e.g. the PC\'s own speakers, playing the real centre channel',
   nREAR: 'Rear stereo', dREAR: 'Tablet: one device plays both rear left and rear right',
   nLFEopt: 'Subwoofer (optional)', dLFE: 'A device connected to a subwoofer or a big Bluetooth speaker: plays the LFE channel and the deep bass of every channel',
-  nCONTROL: 'Control panel', dCONTROL: 'See every channel\'s level and status, adjust them all in one place',
+  nCONTROL: 'Control panel', dCONTROL: 'See every channel\'s level and status, manage every device in one place',
+  nFRONT: 'Front stereo', dFRONT: 'One device plays both front left and front right, e.g. a laptop, a TV speaker or a tablet in landscape',
+  roomTitle: 'Room layout',
+  roomHint: 'Connected devices appear at the position of their channel automatically. Drag a device to another position to change its channel; tap a device to swap left/right, locate it or test it.',
   pinLabel: 'Pairing code', pinHint: 'Shown in the PC\'s console window', pinPh: '6 digits from the PC window',
-  tabletAria: 'Tablet rear stereo tools', nREAR2: 'Tablet rear stereo',
+  tabletAria: 'Stereo device tools', nREAR2: 'Tablet rear stereo',
   tabletP: 'Place the tablet in landscape behind your head: its left speaker plays rear left SL, its right speaker rear right SR. Use the tests below to check left and right are not swapped.',
-  tabletSub1: '<b>① Speaker test</b> (no PC needed): the sound should come from the tablet\'s left side, then its right side.',
+  tabletSub1: '<b>① Speaker test</b> (no PC needed): the sound should come from the device\'s left side, then its right side.',
   spkL: 'Test left speaker', spkR: 'Test right speaker',
-  tabletSub2: '<b>② System channel test</b> (connect first): played through the PC\'s routing, proving SL and SR are two independent channels.',
+  tabletSub2: '<b>② System channel test</b> (connect first): played through the PC\'s routing, proving left and right are two independent channels.',
   sysSL: 'Test rear left SL', sysSR: 'Test rear right SR', swapLabel: 'Swap left and right',
   swapHint: 'If the "left speaker" test sounds on the right (on some devices the speakers follow the screen rotation), or the SL test plays on the right, turn on "Swap left and right".',
   advSummary: 'Advanced settings', delayLabel: 'Playback buffer (shared by all devices)',
@@ -714,8 +1148,17 @@ const EN = {
   delayHint: 'A bigger buffer means fewer dropouts but later sound. Every device uses the same buffer so they stay in sync; raise it on a poor network (the control panel can do it automatically).',
   trimLabel: 'Sync trim (this device only)', trimReset: 'Reset',
   trimHint: 'If two devices sound out of step, raise the one that plays early (it then plays later), 20–50 ms at a time. Easier: Auto calibrate in the control panel, or adjust each channel there. Each device\'s own output latency (Bluetooth included) is already compensated.',
-  hpfLabel: 'Bass protection (less distortion on small speakers)',
-  hpfHint: 'Removes the deep bass (below 120 Hz) that phone / tablet speakers cannot play anyway, so they are not driven into distortion. On by default on phones and tablets; turn it off when a Bluetooth speaker or headphones should keep the bass.',
+  hpfLabel: 'Speaker protection (removes the deep bass small speakers cannot play)',
+  ceilLabel: 'Speaker maximum',
+  ceilTest: 'Test the maximum',
+  ceilHint: 'Set this device\'s system volume to where you normally use it, then tap "Test the maximum": if you hear distortion, fizz or crackle, move the slider left until the test sounds clean. The loudest moments of playback never go above this limit; quieter sound is not affected, and the output never clips.',
+  fxLabel: 'Animation effects',
+  fxAuto: 'Auto',
+  fxFull: 'Full',
+  fxLite: 'Lite',
+  fxOff: 'Off',
+  fxHint: 'Auto: fewer animations when the device is slow, and decorative animations pause while this device plays so the sound stays smooth. Choose Off if a tablet stutters or crackles.',
+  hpfHint: 'Removes the deep bass (below 120 Hz) that phone / tablet speakers cannot play, so they are not driven into distortion. On by default on phones and tablets; turn it off when a Bluetooth speaker or headphones should keep the bass.',
   asideAria: 'Status and tips', panelTitle: 'Connection status',
   stCh: 'Channel', stRtt: 'Round trip', stBuf: 'Buffer left', stLat: 'Output',stGlitch: 'Dropouts',
   fcAria: 'About the centre FC device', fcTitle: 'Centre FC',
@@ -723,7 +1166,7 @@ const EN = {
   fcHint: '<b>If this device is the PC running the service:</b> first set this browser\'s output in Windows Settings → System → Sound → Volume mixer to the PC\'s own speakers (e.g. Speakers (Realtek)), <b>not CABLE Input</b> - otherwise the sound is captured again and builds up into a loud echo.',
   lfeAria: 'About the subwoofer LFE device', lfeTitle: 'Subwoofer LFE',
   lfeP: 'The subwoofer plays the <b>low-frequency effects channel (LFE)</b> of 5.1 / 7.1. With bass management on (the default) it also gets the bass below 120 Hz of every channel, so plain stereo music has bass too. The PC applies a 120 Hz low-pass, so this device only receives bass.',
-  lfeHint: '<b>A phone\'s own speaker cannot play bass:</b> connect this device to a powered subwoofer, an amplifier or a big Bluetooth speaker (Bluetooth latency is compensated automatically); on the floor or in a corner sounds best. "Bass protection" is switched off on this device automatically.',
+  lfeHint: '<b>A phone\'s own speaker cannot play bass:</b> connect this device to a powered subwoofer, an amplifier or a big Bluetooth speaker (Bluetooth latency is compensated automatically); on the floor or in a corner sounds best. "Speaker protection" is switched off on this device automatically.',
   ctlAria: 'Surround control panel', masterTitle: 'Master volume (all channels)', masterLabel: 'Master volume',
   masterHint: 'The master volume scales every channel together, so the balance you set between them stays the same. Each channel\'s own slider below still fine-tunes it.',
   syncTitle: 'Sync and test', ctlDelayLabel: 'Shared playback buffer',
@@ -765,11 +1208,12 @@ const NAMES = {
 function roleName(ch){ return NAMES[lang][ch] || ch; }
 function roleLabel(role){
   if(role === 'REAR') return tr('后置立体声', 'Rear stereo');
+  if(role === 'FRONT') return tr('前置立体声', 'Front stereo');
   if(role === 'CONTROL') return tr('控制面板', 'Control panel');
   return roleName(role) + ' ' + role;
 }
 function roleShort(role){
-  return role === 'REAR' ? 'SL+SR' : role === 'CONTROL' ? tr('面板', 'Panel') : role;
+  return PAIRS[role] ? PAIRS[role].join('+') : role === 'CONTROL' ? tr('面板', 'Panel') : role;
 }
 function layoutName(l){
   const m = {quad: tr('4.0（四声道）', '4.0 (quad)'), '5.1': '5.1', '7.1': '7.1', stereo: tr('立体声', 'stereo'), mono: tr('单声道', 'mono')};
@@ -805,7 +1249,7 @@ function clamp(v, lo, hi){ return Math.max(lo, Math.min(hi, v)); }
 function fmtTrim(v){ return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + ' ms'; }
 function selectedRole(){ return document.querySelector('input[name="role"]:checked').value; }
 function currentRole(){ return session ? session.role : selectedRole(); }
-function channelsFor(role){ return role === 'REAR' ? ['SL', 'SR'] : ROLES.includes(role) ? [role] : []; }
+function channelsFor(role){ return PAIRS[role] ? PAIRS[role].slice() : ROLES.includes(role) ? [role] : []; }
 function isRear(role){ return role === 'SL' || role === 'SR' || role === 'REAR'; }
 function hasLfe(src){ return !!src && (src.lfe === true || src.layout === '5.1' || src.layout === '7.1'); }
 function deviceName(){
@@ -816,7 +1260,16 @@ function deviceName(){
   if(a) return a[1].trim();
   if(/Windows/.test(ua)) return 'Windows';
   if(/Macintosh/.test(ua)) return 'Mac';
+  if(IS_DESKTOP_MODE_TABLET) return tr('平板', 'Tablet');
   return tr('设备', 'Device');
+}
+
+// phone / tablet / desktop: the control panel's room view draws the matching device icon
+function deviceKind(){
+  const ua = navigator.userAgent || '';
+  if(/iPad|Tablet|MatePad|SM-T|SM-X|Lenovo TB/i.test(ua) || (IS_IOS && /Macintosh/.test(ua)) || (/Android/.test(ua) && !/Mobile/.test(ua)) || IS_DESKTOP_MODE_TABLET) return 'tablet';
+  if(IS_MOBILE) return 'phone';
+  return 'desktop';
 }
 
 function resetClock(){
@@ -873,10 +1326,124 @@ function audibleDelay(e){
   return latMs;
 }
 
+// Output underruns: this callback runs on the page's main thread, so a long stall (animations, layout,
+// garbage collection) makes it late and the sound card plays a gap (a click / crackle).  A late callback
+// shows as playbackTime jumping by more than one buffer.  Several within 20 s: use a bigger buffer.
+let lastPbt = null, underruns = [], outGrowAt = -Infinity, outUnderruns = 0;
+function outBufSize(){
+  const saved = Number(store.get('outbuf', 0)) || 0;
+  return [2048, 4096, 8192].includes(saved) ? Math.max(BUFFER_SIZE, Math.min(saved, delayMs >= 400 ? 8192 : 4096)) : BUFFER_SIZE;
+}
+// Counted apart from `glitches` (missing network data, which the PC answers with a bigger shared buffer):
+// a late callback is this device's own problem and only its own output buffer can absorb it.
+function noteUnderrun(){
+  const now = performance.now();
+  outUnderruns++;
+  underruns = underruns.filter(t => now - t < 20000); underruns.push(now);
+  if(underruns.length >= 3 && now - outGrowAt > 15000) setTimeout(growOutput, 0);
+}
+function growOutput(){
+  if(!ctx || !node || !running) return;
+  const next = node.bufferSize * 2;
+  if(next > (delayMs >= 400 ? 8192 : 4096)) return;
+  const old = node;
+  node = ctx.createScriptProcessor(next, 0, 2);
+  node.onaudioprocess = processAudio;
+  old.onaudioprocess = null;
+  try{ old.disconnect(); }catch{}
+  connectOutput();
+  // the playheads and the smoothed output latency carry on: the new node's first callbacks re-aim them
+  // gently instead of a restart (which would briefly put this device out of step with the others)
+  lastPbt = null; underruns = []; outGrowAt = performance.now();
+  store.set('outbuf', String(next));                 // remembered: this device starts with it next time
+  if(fxPref === 'auto' && fxAuto === 'full'){ fxAuto = 'lite'; applyFx(); }
+}
+
+// ---- output protection ----
+// The output must never reach full scale.  The playhead's cubic interpolation (44.1 kHz phones, sync
+// corrections) can overshoot loud passages past +-1, and the phone then flat-tops them: crackle.  With
+// speaker protection on (phones / tablets) peaks are held about 3 dB lower as well, so a small speaker
+// and its amplifier are not overdriven at high volume.  Runs inside the audio callback (no extra node,
+// so no extra latency and no change to the timing every device lines up on).
+let limGain = 1, ceilPct = 100;
+// "Speaker maximum" (30-100 %): the loudest this device's speaker plays cleanly, set by its user with the
+// test sound.  100 % = just under full scale; phones and tablets start at 72 % (about -3 dB).
+function speakerCeil(){ return 0.97 * ceilPct / 100; }
+function showCeil(){ setText($('ceilValue'), ceilPct + '%'); $('ceil').value = ceilPct; }
+// A loud test at exactly the ceiling: four bursts of a chord from 110 Hz to 3.5 kHz (what makes a small
+// speaker buzz first), through the same high-pass as playback.  Crackle here = move the slider left.
+function testCeiling(){
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = ctx || new AC({latencyHint: OUT_MODE}), sr = ac.sampleRate, n = Math.round(sr * 2.2);
+    const buf = ac.createBuffer(2, n, sr), d = buf.getChannelData(0), freqs = [110, 220, 330, 440, 880, 1760, 3520];
+    let pk = 0;
+    for(let i = 0; i < n; i++){
+      const t = i / sr, burst = Math.floor(t / 0.55), ph = t - burst * 0.55;
+      const env = ph < 0.4 ? Math.min(1, ph / 0.01, (0.4 - ph) / 0.03) : 0;
+      let v = 0;
+      for(let k = 0; k < freqs.length; k++) v += Math.sin(2 * Math.PI * freqs[k] * t * (burst % 2 ? 1.122 : 1) + k) / (1 + k * 0.35);
+      d[i] = v * env;
+      const a = Math.abs(d[i]); if(a > pk) pk = a;
+    }
+    const g = speakerCeil() / (pk || 1);
+    for(let i = 0; i < n; i++) d[i] *= g;
+    buf.getChannelData(1).set(d);
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    if(hpfOn && currentRole() !== 'LFE'){
+      const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 120; f.Q.value = 0.707;
+      src.connect(f); f.connect(ac.destination);
+    }else src.connect(ac.destination);
+    if(ac.state !== 'running') ac.resume().catch(() => {});
+    src.start();
+    if(ac !== ctx) setTimeout(() => ac.close().catch(() => {}), 2800);
+  }catch{}
+}
+function protectOutput(o0, o1, ceil, rate){
+  const n = o0.length;
+  let pk = 0;
+  for(let i = 0; i < n; i++){
+    const a = o0[i] < 0 ? -o0[i] : o0[i], b = o1[i] < 0 ? -o1[i] : o1[i];
+    if(a > pk) pk = a;
+    if(b > pk) pk = b;
+  }
+  const need = pk > ceil ? ceil / pk : 1, g0 = limGain;
+  const g1 = need < g0 ? need : Math.min(1, g0 + (need - g0) * (1 - Math.exp(-n / (0.3 * rate))));   // release ~0.3 s
+  if(g0 !== 1 || g1 !== 1){
+    // the whole block is known: reach the lower gain just before the first sample that would be too loud
+    let reach = n;
+    if(g1 < g0){
+      for(let i = 0; i < n; i++){
+        const a = Math.max(o0[i] < 0 ? -o0[i] : o0[i], o1[i] < 0 ? -o1[i] : o1[i]);
+        if(a * g0 > ceil){ reach = Math.min(n, Math.max(24, i)); break; }
+      }
+    }
+    for(let i = 0; i < n; i++){
+      const g = i < reach ? g0 + (g1 - g0) * (i + 1) / reach : g1;
+      o0[i] *= g; o1[i] *= g;
+    }
+  }
+  limGain = g1;
+  // soft knee: what is left above 90 % of the ceiling bends smoothly towards it instead of clipping
+  const k = ceil * 0.9, room = ceil - k;
+  for(const o of [o0, o1]){
+    for(let i = 0; i < n; i++){
+      const x = o[i], a = x < 0 ? -x : x;
+      if(a > k){ const y = k + room * Math.tanh((a - k) / room); o[i] = x < 0 ? -y : y; }
+    }
+  }
+}
+
 function processAudio(e){
   const o0 = e.outputBuffer.getChannelData(0);
   const o1 = e.outputBuffer.getChannelData(1);
   o0.fill(0); o1.fill(0);
+  if(typeof e.playbackTime === 'number' && ctx && ctx.state === 'running'){
+    // a gap of at least one whole extra buffer: a real dropout, not scheduling jitter
+    if(lastPbt !== null && e.playbackTime - lastPbt > o0.length / ctx.sampleRate * 2) noteUnderrun();
+    lastPbt = e.playbackTime;
+  }
   playing = false;
   if(!hello || anchorFrame === null || offsetMs === null || !ctx || !voices.length) return;
   const n = o0.length, step = RATE / ctx.sampleRate, scale = n / 2048;
@@ -928,6 +1495,7 @@ function processAudio(e){
     const a = swapLR ? 1 : 0;
     o0.set(voices[a].buf); o1.set(voices[1 - a].buf);
   }
+  protectOutput(o0, o1, speakerCeil(), ctx.sampleRate);
   if(pk > peak) peak = pk;
   if(missingAny){ glitches++; lastGlitchAt = performance.now(); }
   playing = allLive && enough;
@@ -964,9 +1532,13 @@ function openAudio(){
   const AC = window.AudioContext || window.webkitAudioContext;
   if(!AC) throw new Error(tr('此浏览器不支持 Web Audio API。', 'This browser does not support the Web Audio API.'));
   // Create and resume inside a tap handler (required by iOS Safari).
-  try{ ctx = new AC({latencyHint: 'interactive', sampleRate: RATE}); }
-  catch{ ctx = new AC({latencyHint: 'interactive'}); }
-  node = ctx.createScriptProcessor(BUFFER_SIZE, 0, 2); // legacy fallback: works over plain HTTP on LAN
+  // Phones / tablets: 'playback' asks the system for its larger, power-saving output buffer.  'interactive'
+  // takes Android's smallest (low-latency) path, which weaker devices cannot keep fed: crackle below the
+  // page, where no counter sees it.  The extra latency is measured and compensated like any other.
+  try{ ctx = new AC({latencyHint: OUT_MODE, sampleRate: RATE}); }
+  catch{ ctx = new AC({latencyHint: OUT_MODE}); }
+  node = ctx.createScriptProcessor(outBufSize(), 0, 2); // legacy fallback: works over plain HTTP on LAN
+  lastPbt = null; underruns = []; outUnderruns = 0; limGain = 1;
   node.onaudioprocess = processAudio;
   connectOutput();
   ctx.onstatechange = () => {
@@ -1092,7 +1664,7 @@ function openSocket(){
   socket = ws;
   ws.onopen = () => {
     if(socket !== ws) return;
-    ws.send(JSON.stringify({type: 'join', pin: session.pin, role: session.role, device: deviceName()}));
+    ws.send(JSON.stringify({type: 'join', pin: session.pin, role: session.role, device: deviceName(), kind: deviceKind()}));
   };
   ws.onmessage = (ev) => {
     if(socket !== ws) return;
@@ -1112,6 +1684,7 @@ function openSocket(){
     else if(m.type === 'sync') receiveSync(m);
     else if(m.type === 'config') applyConfig(m);
     else if(m.type === 'state'){ ctl = m; renderCtl(); }
+    else if(m.type === 'device') onDeviceMsg(m);
   };
   ws.onclose = () => { if(socket === ws && running) scheduleRetry(); };
 }
@@ -1171,7 +1744,9 @@ function sendStats(){
   if(!hello || !voices.length) return;
   send({type: 'stats', rtt: offsetMs === null ? null : Math.round(bestRtt * 10) / 10,
         ahead: bufferAhead(), lat: latMs === null ? null : Math.round(latMs), glitches,
-        state: lastLabel, code: lastCode});
+        state: lastLabel, code: lastCode, swap: voices.length === 2 ? swapLR : null,
+        diag: {sr: ctx ? ctx.sampleRate : 0, buf: node ? node.bufferSize : 0, under: outUnderruns, fx: fxLevel(), ver: PAGE_VER,
+              ceil: ceilPct, mode: OUT_MODE}});
 }
 
 // ---- shared configuration pushed by the server ----
@@ -1333,8 +1908,8 @@ function renderTips(role){
       tips.push(tr('通知栏 / 锁屏会显示 StereoBridge 播放控制。若锁屏后被系统省电策略暂停，回到本页会自动恢复；也可在系统设置里允许浏览器后台运行。',
                    'The notification shade / lock screen shows a StereoBridge player control. If battery saving pauses it when locked, it resumes when you return to this page; you can also allow the browser to run in the background in system settings.'));
     if(hpfOn && role !== 'LFE')
-      tips.push(tr('已开启低音保护（高级设置里可关闭）：小喇叭不再被重低音推到破音。',
-                   'Bass protection is on (turn it off in Advanced settings): small speakers are no longer driven into distortion by deep bass.'));
+      tips.push(tr('已开启小喇叭保护（高级设置里可关闭）：去掉重低音，小喇叭不再被推到破音；还有噼啪声时，在高级设置里调低「喇叭最大音量」。',
+                   'Speaker protection is on (turn it off in Advanced settings): deep bass is removed so small speakers are not driven into distortion; if it still crackles, lower "Speaker maximum" in Advanced settings.'));
   }
   const key = lang + tips.join('\n');
   if(key === tipsShown) return;
@@ -1363,18 +1938,21 @@ function stopLabel(role){
 function updateRoleUI(){
   const role = running && session ? session.role : selectedRole();
   $('main').classList.toggle('wide', role === 'CONTROL');
-  $('tablet').hidden = role !== 'REAR';
+  $('tablet').hidden = !PAIRS[role];
   $('fcNote').hidden = role !== 'FC';
   $('lfeNote').hidden = role !== 'LFE';
   $('hpfRow').hidden = role === 'LFE';
   $('ctl').hidden = !(role === 'CONTROL' && running);
   $('adv').hidden = role === 'CONTROL';
+  labelPair();
+  renderPickCaption();
   if(!running) $('connect').textContent = connectLabel(role);
   showTrim();
   renderBanner();
 }
 function setControls(on){
   const b = $('connect');
+  setTimeout(applyFx, 0);
   b.classList.toggle('stop', on);
   $('pin').disabled = on;
   document.querySelectorAll('input[name="role"]').forEach(x => { x.disabled = on; });
@@ -1394,6 +1972,7 @@ function cleanUp(){
   if(ctx){ const old = ctx; ctx = null; old.onstatechange = null; old.close().catch(() => {}); }
   if(wakeLock){ Promise.resolve(wakeLock.release()).catch(() => {}); wakeLock = null; }
   ctl = null;
+  clearRoom();
   setControls(false);
   $('meterBar').style.transform = 'scaleX(0)';
 }
@@ -1466,12 +2045,28 @@ $('pin').addEventListener('input', () => { $('pin').value = $('pin').value.repla
 $('pin').addEventListener('keydown', (e) => { if(e.key === 'Enter' && !running) start(); });
 $('connect').addEventListener('click', () => { running ? stop() : start(); });
 
-// ---- tablet: left/right tests and channel swap ----
+// ---- stereo-pair devices (rear tablet SL+SR, front FL+FR): left/right tests and channel swap ----
 function tabletMsg(t){ setText($('tabletMsg'), t); }
+function pairOf(role){ return PAIRS[role] || PAIRS.REAR; }
+function labelPair(){
+  const role = currentRole(), [a, b] = pairOf(role);
+  setText($('pairTitle'), role === 'FRONT' ? tr('前置立体声', 'Front stereo') : tr('平板后置立体声', 'Tablet rear stereo'));
+  setText($('pairDesc'), role === 'FRONT'
+    ? tr('一台设备（例如笔记本、电视音箱、横放的平板）放在正前方，左侧喇叭播放前左 FL，右侧喇叭播放前右 FR。先用下面的测试确认左右没有反。',
+         'Put one device in front of you (a laptop, a TV speaker, a tablet in landscape): its left speaker plays front left FL, its right speaker front right FR. Use the tests below to check left and right are not swapped.')
+    : tr('平板横放在头部后方，左侧喇叭播放后左 SL，右侧喇叭播放后右 SR。先用下面的测试确认左右没有反。',
+         'Place the tablet in landscape behind your head: its left speaker plays rear left SL, its right speaker rear right SR. Use the tests below to check left and right are not swapped.'));
+  setText($('sysSLText'), tr(`测试${roleName(a)} ${a}`, `Test ${roleName(a).toLowerCase()} ${a}`));
+  setText($('sysSRText'), tr(`测试${roleName(b)} ${b}`, `Test ${roleName(b).toLowerCase()} ${b}`));
+  setText($('swapHint'), tr(`如果「左喇叭」测试听起来在右边（有些设备横放后喇叭方向会随屏幕旋转），或者 ${a} 测试从右边响，就勾选「交换左右声道」。`,
+                            `If the "left speaker" test sounds on the right (on some devices the speakers follow the screen rotation), or the ${a} test plays on the right, turn on "Swap left and right".`));
+  showSwap();
+}
 function showSwap(){
+  const [a, b] = pairOf(currentRole());
   setText($('swapState'), swapLR
-    ? tr('（已交换：SL 从右侧、SR 从左侧播放）', '(swapped: SL plays on the right, SR on the left)')
-    : tr('（正常：SL 从左侧、SR 从右侧播放）', '(normal: SL plays on the left, SR on the right)'));
+    ? tr(`（已交换：${a} 从右侧、${b} 从左侧播放）`, `(swapped: ${a} plays on the right, ${b} on the left)`)
+    : tr(`（正常：${a} 从左侧、${b} 从右侧播放）`, `(normal: ${a} plays on the left, ${b} on the right)`));
 }
 function speakerTest(side){                // side 0 = physical left output, 1 = physical right output
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -1490,33 +2085,36 @@ function speakerTest(side){                // side 0 = physical left output, 1 =
   osc.onended = () => { try{ m.disconnect(); }catch{} if(temp) ac.close().catch(() => {}); };
   osc.start(t0); osc.stop(t0 + 0.85);
   tabletMsg(side === 0
-    ? tr('刚才应该从平板【左侧】喇叭发声（较低的音）。如果在右侧，请勾选“交换左右声道”。',
-         'That should have come from the tablet\'s LEFT speaker (the lower note). If it was on the right, turn on "Swap left and right".')
-    : tr('刚才应该从平板【右侧】喇叭发声（较高的音）。如果在左侧，请勾选“交换左右声道”。',
-         'That should have come from the tablet\'s RIGHT speaker (the higher note). If it was on the left, turn on "Swap left and right".'));
+    ? tr('刚才应该从设备【左侧】喇叭发声（较低的音）。如果在右侧，请勾选“交换左右声道”。',
+         'That should have come from the device\'s LEFT speaker (the lower note). If it was on the right, turn on "Swap left and right".')
+    : tr('刚才应该从设备【右侧】喇叭发声（较高的音）。如果在左侧，请勾选“交换左右声道”。',
+         'That should have come from the device\'s RIGHT speaker (the higher note). If it was on the left, turn on "Swap left and right".'));
 }
 function systemTest(ch){
   if(!running || !hello){ tabletMsg(tr('请先输入配对码并点击“开始接收并播放”，再做系统声道测试。', 'Enter the pairing code and tap "Start playing" before the system channel test.')); return; }
   if(!send({type: 'test', role: ch})){ tabletMsg(tr('连接已断开，无法发送测试。', 'The connection is down; the test could not be sent.')); return; }
-  const left = (ch === 'SL') !== swapLR;
-  tabletMsg(tr(`已发送 ${roleName(ch)} ${ch} 测试音：应当只从平板【${left ? '左' : '右'}侧】发声，另一侧安静。`,
-               `${roleName(ch)} ${ch} test tone sent: it should only come from the tablet's ${left ? 'LEFT' : 'RIGHT'} side, the other side stays quiet.`));
+  const left = (ch === pairOf(currentRole())[0]) !== swapLR;
+  tabletMsg(tr(`已发送 ${roleName(ch)} ${ch} 测试音：应当只从设备【${left ? '左' : '右'}侧】发声，另一侧安静。`,
+               `${roleName(ch)} ${ch} test tone sent: it should only come from the device's ${left ? 'LEFT' : 'RIGHT'} side, the other side stays quiet.`));
 }
 $('spkL').addEventListener('click', () => speakerTest(0));
 $('spkR').addEventListener('click', () => speakerTest(1));
-$('sysSL').addEventListener('click', () => systemTest('SL'));
-$('sysSR').addEventListener('click', () => systemTest('SR'));
+$('sysSL').addEventListener('click', () => systemTest(pairOf(currentRole())[0]));
+$('sysSR').addEventListener('click', () => systemTest(pairOf(currentRole())[1]));
 // The left/right choice is remembered per screen orientation: turning the tablet round (landscape ->
 // reverse landscape) swaps its physical speakers on many models, and the right setting comes back by itself.
 function orientationKey(){
   try{ if(screen.orientation && screen.orientation.type) return screen.orientation.type; }catch{}
   return typeof window.orientation === 'number' ? 'deg' + window.orientation : 'default';
 }
-$('swapLR').addEventListener('change', () => {
-  swapLR = $('swapLR').checked; store.set('swap', swapLR ? 1 : 0); store.set('swap.' + orientationKey(), swapLR ? 1 : 0); showSwap();
-  tabletMsg(swapLR ? tr('已交换左右：现在 SL 从右侧、SR 从左侧播放。', 'Left and right swapped: SL now plays on the right, SR on the left.')
-                   : tr('已恢复：SL 从左侧、SR 从右侧播放。', 'Restored: SL plays on the left, SR on the right.'));
-});
+function setSwap(v){
+  swapLR = !!v; $('swapLR').checked = swapLR;
+  store.set('swap', swapLR ? 1 : 0); store.set('swap.' + orientationKey(), swapLR ? 1 : 0); showSwap();
+  const [a, b] = pairOf(currentRole());
+  return swapLR ? tr(`已交换左右：现在 ${a} 从右侧、${b} 从左侧播放。`, `Left and right swapped: ${a} now plays on the right, ${b} on the left.`)
+                : tr(`已恢复：${a} 从左侧、${b} 从右侧播放。`, `Restored: ${a} plays on the left, ${b} on the right.`);
+}
+$('swapLR').addEventListener('change', () => { tabletMsg(setSwap($('swapLR').checked)); });
 function onOrientation(){
   const saved = store.get('swap.' + orientationKey(), null);
   if(saved === null || (saved === '1') === swapLR) return;
@@ -1529,6 +2127,8 @@ try{ if(screen.orientation && screen.orientation.addEventListener) screen.orient
 $('hpf').addEventListener('change', () => {
   hpfOn = $('hpf').checked; store.set('hpf', hpfOn ? 1 : 0); connectOutput(); render();
 });
+$('ceil').addEventListener('input', () => { ceilPct = clamp(Number($('ceil').value) || 100, 30, 100); showCeil(); store.set('ceil', ceilPct); });
+$('ceilTest').addEventListener('click', testCeiling);
 
 // ---- control panel ----
 const cards = {};
@@ -1624,7 +2224,7 @@ function renderCtl(){
   const multi = ctl.source && (ctl.source.layout === '5.1' || ctl.source.layout === '7.1');
   for(const ch of ROLES){
     const c = cards[ch];
-    const devs = (ctl.devices || []).filter(d => d.role === ch || (d.role === 'REAR' && (ch === 'SL' || ch === 'SR')));
+    const devs = (ctl.devices || []).filter(d => d.role === ch || (PAIRS[d.role] && PAIRS[d.role].includes(ch)));
     const optional = OPTIONAL.includes(ch);
     let dot = optional ? '' : 'bad', text = tr('未连接', 'Not connected');
     if(ch === 'FC') text = tr('未连接（可选，没有它时中置混进前左/前右）', 'Not connected (optional; without it the centre is mixed into FL/FR)');
@@ -1632,7 +2232,7 @@ function renderCtl(){
     if(devs.length){
       const isPlaying = devs.some(d => d.code === 'playing' || d.state === '播放中');
       dot = isPlaying ? 'ok' : 'warn';
-      text = devs.map(d => (d.label || tr('设备', 'Device')) + (d.role === 'REAR' ? tr('（后置立体声）', ' (rear stereo)') : '') + ' · ' + d.ip).join(tr('；', '; '));
+      text = devs.map(d => (d.label || tr('设备', 'Device')) + (PAIRS[d.role] ? tr('（' + roleLabel(d.role) + '）', ' (' + roleLabel(d.role).toLowerCase() + ')') : '') + ' · ' + d.ip).join(tr('；', '; '));
     }
     if(rearBlind && (ch === 'SL' || ch === 'SR')){
       if(dot === 'ok') dot = 'warn';
@@ -1678,6 +2278,7 @@ function renderCtl(){
   }
   setText($('calMsg'), msg);
   $('ctlCal').disabled = cal.status === 'running';
+  renderRoom();
 }
 
 // "Scan to join" card on the control panel: QR codes come from the server (it knows the PC's LAN
@@ -1702,6 +2303,642 @@ function renderJoin(list){
   });
 }
 
+// ---- remote management (control panel -> this device) ----
+let toastTimer = 0, flashTimer = 0;
+function toast(text){
+  const t = $('toast');
+  t.textContent = text; t.hidden = false;
+  t.style.animation = 'none'; void t.offsetWidth; t.style.animation = '';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3800);
+}
+function onDeviceMsg(m){
+  if(typeof m.swap === 'boolean' && voices.length === 2){ const msg = setSwap(m.swap); tabletMsg(msg); toast(tr('控制面板：', 'Control panel: ') + msg); }
+  if(m.identify === true) identify();
+  if(typeof m.role === 'string' && $('r-' + m.role) && m.role !== 'CONTROL') switchRole(m.role);
+}
+// A new role from the control panel: keep the running AudioContext (no new tap needed on iOS), rebuild
+// the voices and re-join with the new role, which re-runs the PIN check, duplicate hints and routing.
+function switchRole(role){
+  const radio = $('r-' + role);
+  radio.checked = true; store.set('role', role);
+  if(!running || !session){ updateRoleUI(); render(); return; }
+  if(session.role === role) return;
+  session.role = role;
+  if(socket){ const old = socket; socket = null; old.onclose = null; old.onmessage = null; try{ old.close(1000, 'role'); }catch{} }
+  clearInterval(syncTimer); syncTimer = null; clearTimeout(retryTimer);
+  rings[0].fill(0); rings[1].fill(0); ids.fill(0);
+  voices = channelsFor(role).map((ch, i) => ({ch, ring: rings[i], head: null, buf: null}));
+  resetClock(); duplicates = []; latestFrame = 0;
+  connectOutput(); mediaMetadata(role);
+  phase = 'connecting'; retries = 0;
+  setControls(true); updateRoleUI();
+  toast(tr(`控制面板把这台设备设为 ${roleLabel(role)}`, `The control panel set this device to ${roleLabel(role)}`));
+  openSocket();
+  render();
+}
+// "Which one is it?": flash the screen, beep three times and vibrate.
+function identify(){
+  const f = $('flash');
+  f.hidden = false; f.style.animation = 'none'; void f.offsetWidth; f.style.animation = '';
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => { f.hidden = true; }, 2000);
+  toast(tr('控制面板正在定位这台设备', 'The control panel is locating this device'));
+  try{ if(navigator.vibrate) navigator.vibrate([140, 90, 140, 90, 140]); }catch{}
+  try{
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = ctx || new AC(), t0 = ac.currentTime + 0.03;
+    for(let k = 0; k < 3; k++){
+      const o = ac.createOscillator(), g = ac.createGain(), t = t0 + k * 0.32;
+      o.frequency.value = 988;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.02); g.gain.linearRampToValueAtTime(0, t + 0.2);
+      o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + 0.22);
+    }
+    if(ac !== ctx) setTimeout(() => ac.close().catch(() => {}), 1600);
+  }catch{}
+}
+
+// ---- isometric room (the role map on the setup card and the control panel's live room view) ----
+// A small isometric living room drawn in SVG: the TV wall at the back, a sofa in the middle, and a speaker
+// model at each channel position.  The model follows what is connected there (phone, tablet, laptop, or the
+// default speaker when nothing is), and a leader line joins it to its name tag.
+// Floor coordinates: a runs along the TV wall (0 = left of the listener), b from the wall towards the
+// viewer; h is the height in px.  The scene is drawn in a 1200 x 720 viewBox.
+const SVGNS = 'http://www.w3.org/2000/svg';
+const ISO_SPOTS = {
+  FRONT: {a: .5,  b: .035, h: 208, face: 'b', model: 'wallbar'},
+  FL:    {a: .15, b: .08,  h: 0,   face: 'b', model: 'tower'},
+  FR:    {a: .85, b: .08,  h: 0,   face: 'b', model: 'tower'},
+  FC:    {a: .5,  b: .055, h: 34,  face: 'b', model: 'bar'},
+  LFE:   {a: .92, b: .34,  h: 0,   face: 'b', model: 'sub'},
+  SL:    {a: .1,  b: .9,   h: 0,   face: 'a', model: 'pole'},
+  SR:    {a: .9,  b: .9,   h: 0,   face: 'a', model: 'pole'},
+  REAR:  {a: .5,  b: .96,  h: 0,   face: 'b', model: 'pole2'}
+};
+// Name tags: (ax, ay) = the end of the tag's underline nearest the speaker, in scene units; side = which
+// way the tag extends from there.  On narrow screens the tags sit in a grid above and below the scene.
+const SLOTS = [
+  {role: 'FRONT', ax: 560, ay: 100, side: 'L', opt: true},
+  {role: 'FL',    ax: 450, ay: 222, side: 'L'},
+  {role: 'FC',    ax: 965, ay: 150, side: 'R', opt: true},
+  {role: 'FR',    ax: 965, ay: 300, side: 'R'},
+  {role: 'LFE',   ax: 965, ay: 474, side: 'R', opt: true},
+  {role: 'SL',    ax: 236, ay: 336, side: 'L'},
+  {role: 'SR',    ax: 730, ay: 652, side: 'R'},
+  {role: 'REAR',  ax: 310, ay: 640, side: 'L', opt: true}
+];
+const ASSIGNABLE = ['FL', 'FR', 'FRONT', 'FC', 'LFE', 'SL', 'SR', 'REAR'];
+const slotEls = {}, roomChips = new Map(), pendingMove = new Map();
+let drag = null, suppressClick = false, popId = null;
+var pickStage = null, roomStage = null;   // var: renderPickCaption may run before this line
+
+function wavePath(w, h, amp, period, phase, harm){
+  let d = '';
+  for(let x = 0; x <= w; x += 8){
+    const t = x / period * 2 * Math.PI + phase;
+    const y = h / 2 + amp * (Math.sin(t) * 0.75 + Math.sin(t * harm) * 0.25);
+    d += (x ? 'L' : 'M') + x + ' ' + y.toFixed(1);
+  }
+  return d;
+}
+function isoP(a, b, h){ return [600 + 400 * (a - b), 262 + 200 * (a + b) - (h || 0)]; }
+function isoPts(list){ return list.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '); }
+function isoBox(a, b, h, w, d, H, cls){
+  const P = isoP;
+  return `<g class="${cls || ''}">` +
+    `<polygon class="fl" points="${isoPts([P(a, b + d, h), P(a + w, b + d, h), P(a + w, b + d, h + H), P(a, b + d, h + H)])}"/>` +
+    `<polygon class="fr" points="${isoPts([P(a + w, b, h), P(a + w, b + d, h), P(a + w, b + d, h + H), P(a + w, b, h + H)])}"/>` +
+    `<polygon class="ft" points="${isoPts([P(a, b, h + H), P(a + w, b, h + H), P(a + w, b + d, h + H), P(a, b + d, h + H)])}"/></g>`;
+}
+// Detail on a visible vertical face: face 'b' runs along a (front-left face), face 'a' along b (front-right).
+// Inside, u is px along the face and v px downwards (the face's top edge is at v = -height).
+function isoFace(a, b, h, face, inner){
+  const [x, y] = isoP(a, b, h);
+  return `<g transform="matrix(${face === 'a' ? '-.894' : '.894'} .447 0 1 ${x.toFixed(1)} ${y.toFixed(1)})">${inner}</g>`;
+}
+// A box centred on spot s whose face toward the listener carries some detail (cones, a screen).
+function isoPiece(s, w, d, h, H, cls, detail){
+  const f = s.face, bw = f === 'a' ? d : w, bd = f === 'a' ? w : d;
+  const a0 = s.a - bw / 2, b0 = s.b - bd / 2;
+  let out = isoBox(a0, b0, h, bw, bd, H, cls);
+  if(detail) out += f === 'a' ? isoFace(a0 + bw, b0, h, 'a', detail(447 * w, H)) : isoFace(a0, b0 + bd, h, 'b', detail(447 * w, H));
+  return out;
+}
+function isoCone(x, y, r){ return `<circle class="cone" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}"/><circle class="cone-i" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * .38).toFixed(1)}"/>`; }
+// Equaliser bars on a device screen; they dance while the device plays.
+function isoEq(x0, W, base, H, n){
+  const step = W / n, bw = step * .55;
+  let out = '<g class="eq">';
+  for(let i = 0; i < n; i++)
+    out += `<rect x="${(x0 + i * step + (step - bw) / 2).toFixed(1)}" y="${(base - H).toFixed(1)}" width="${bw.toFixed(1)}" height="${H}" rx="${(bw / 2).toFixed(1)}" style="animation-delay:-${((i * .37) % 1.1).toFixed(2)}s"/>`;
+  return out + '</g>';
+}
+// Detail on a horizontal top face (u along the face's width, v towards the front), e.g. a laptop keyboard.
+function isoTop(a, b, h, face, inner){
+  const [x, y] = isoP(a, b, h);
+  return `<g transform="matrix(${face === 'a' ? '-.894 .447 .894 .447' : '.894 .447 -.894 .447'} ${x.toFixed(1)} ${y.toFixed(1)})">${inner}</g>`;
+}
+// The model at one position: kind = 'phone' | 'tablet' | 'desktop' for a connected device, else the speaker.
+function isoModel(s, kind){
+  const out = [];
+  let h = s.h, top = 0;
+  const add = (w, d, H, cls, detail) => { out.push(isoPiece(s, w, d, h, H, cls, detail)); };
+  // speaker stand: base plate, column, top plate
+  const stand = (H) => { add(.06, .06, 4, 'm-stand'); h += 4; add(.016, .016, H - 10, 'm-stand'); h += H - 10; add(.05, .05, 6, 'm-stand'); h += 6; };
+  if(kind === 'phone' || kind === 'tablet' || kind === 'desktop'){
+    if(s.h === 0) stand(s.model === 'sub' ? 30 : 84);
+    else if(s.model === 'wallbar'){ add(.17, .07, 5, 'm-shelf'); h += 5; }
+    if(kind === 'desktop'){
+      const W = .085, D = .06, Wp = 447 * W, Dp = 447 * D;
+      add(W, D, 3, 'm-dev');
+      const a0 = s.face === 'a' ? s.a - D / 2 : s.a - W / 2, b0 = s.face === 'a' ? s.b - W / 2 : s.b - D / 2;
+      let keys = '';
+      for(let r = 0; r < 3; r++) for(let c = 0; c < 7; c++)
+        keys += `<rect class="key" x="${(3 + c * (Wp - 6) / 7).toFixed(1)}" y="${(Dp * .34 + r * 4.2).toFixed(1)}" width="${((Wp - 6) / 7 - 1.2).toFixed(1)}" height="3.2" rx=".6"/>`;
+      keys += `<rect class="key pad" x="${(Wp * .36).toFixed(1)}" y="${(Dp * .34 + 13.6).toFixed(1)}" width="${(Wp * .28).toFixed(1)}" height="${(Dp * .2).toFixed(1)}" rx="1"/>`;
+      out.push(isoTop(a0, b0, h + 3, s.face, keys));
+      h += 3;
+      const back = {a: s.face === 'a' ? s.a - D / 2 + .0035 : s.a, b: s.face === 'a' ? s.b : s.b - D / 2 + .0035, face: s.face};
+      out.push(isoPiece(back, W, .007, h, 46, 'm-dev', (Wd, H) => `<rect class="scr" x="3" y="${3 - H}" width="${(Wd - 6).toFixed(1)}" height="${H - 7}" rx="2"/>` +
+        `<path class="scr-wave" d="${wavePath(Math.round(Wd - 12), 16, 5, 14, 0, 3)}" transform="translate(6 ${-H / 2 - 10})"/>`));
+      top = h + 46;
+    }else if(kind === 'tablet'){
+      add(.09, .011, 54, 'm-dev', (W, H) => `<rect class="scr" x="3" y="${3 - H}" width="${(W - 6).toFixed(1)}" height="${H - 6}" rx="3"/>` +
+        `<circle class="cam" cx="${(W / 2).toFixed(1)}" cy="${(1.6 - H).toFixed(1)}" r="1"/>` + isoEq(8, W - 16, -9, 26, 6));
+      top = h + 54;
+    }else{
+      add(.034, .01, 64, 'm-dev', (W, H) => `<rect class="scr" x="2" y="${2.5 - H}" width="${(W - 4).toFixed(1)}" height="${H - 5}" rx="4"/>` +
+        `<rect class="notch" x="${(W / 2 - 3).toFixed(1)}" y="${(4.5 - H).toFixed(1)}" width="6" height="2.4" rx="1.2"/>` + isoEq(3.5, W - 7, -10, 22, 3));
+      top = h + 64;
+    }
+  }else if(s.model === 'tower'){
+    add(.045, .045, 128, 'm-spk', (W, H) => isoCone(W / 2, -H * .86, 3.2) + isoCone(W / 2, -H * .62, 6) + isoCone(W / 2, -H * .32, 7.5)); top = 128;
+  }else if(s.model === 'bar'){
+    add(.2, .035, 16, 'm-spk', (W, H) => [.18, .39, .61, .82].map(x => isoCone(W * x, -H / 2, 4)).join('')); top = h + 16;
+  }else if(s.model === 'wallbar'){
+    add(.26, .03, 20, 'm-spk', (W, H) => isoCone(W * .13, -H / 2, 5.5) + isoCone(W * .87, -H / 2, 5.5) + `<path class="grille" d="M${(W * .27).toFixed(1)} ${-H / 2}H${(W * .73).toFixed(1)}"/>`); top = h + 20;
+  }else if(s.model === 'sub'){
+    add(.085, .085, 62, 'm-spk', (W, H) => isoCone(W / 2, -H * .48, 13)); top = 62;
+  }else if(s.model === 'pole'){
+    stand(88); add(.04, .04, 46, 'm-spk', (W, H) => isoCone(W / 2, -H * .62, 6.5) + isoCone(W / 2, -H * .24, 3)); top = h + 46;
+  }else{
+    stand(70); add(.12, .04, 34, 'm-spk', (W, H) => isoCone(W * .25, -H / 2, 7) + isoCone(W * .75, -H / 2, 7)); top = h + 34;
+  }
+  return {svg: out.join(''), top};
+}
+function isoTv(W, H){
+  return `<rect class="tv-scr" x="5" y="${5 - H}" width="${(W - 10).toFixed(1)}" height="${H - 10}" rx="3"/>` +
+         `<path class="tv-wave" d="${wavePath(Math.round(W - 30), 44, 15, 56, 0, 3)}" transform="translate(15 ${-H / 2 - 30})"/>` +
+         `<text class="tv-txt" x="${(W / 2).toFixed(1)}" y="-16">PC · SCREEN</text>`;
+}
+function isoScene(){
+  const B = isoBox, P = isoP;
+  let s = '<g class="iso-waves">' + [[600, 26, 600, 0], [560, 18, 400, 1.3], [640, 14, 300, 2.2]]
+    .map(([y, amp, per, ph], i) => `<path class="w${i}" transform="translate(0 ${y - 60})" d="${wavePath(2400, 120, amp, per, ph, 3)}"/>`).join('') + '</g>';
+  s += B(0, 0, -18, 1, 1, 18, 'm-floor');
+  let g = '';
+  for(let i = 1; i < 10; i++){
+    const t = i / 10;
+    g += 'M' + isoPts([P(t, 0, 0)]) + 'L' + isoPts([P(t, 1, 0)]) + 'M' + isoPts([P(0, t, 0)]) + 'L' + isoPts([P(1, t, 0)]);
+  }
+  s += `<path class="iso-tiles" d="${g}"/>`;
+  s += `<polygon class="iso-rug" points="${isoPts([P(.3, .3, 0), P(.72, .3, 0), P(.72, .92, 0), P(.3, .92, 0)])}"/>`;
+  s += B(0, -.03, 0, 1, .03, 240, 'm-wall');
+  // bias light behind the TV and a neon strip along the foot of the wall
+  s += isoFace(.25, 0, 50, 'b', `<rect class="tv-glow" x="0" y="-180" width="${(447 * .5).toFixed(1)}" height="180" rx="60" filter="url(#isoBlur)"/>`);
+  s += `<path class="led-strip" d="M${isoPts([P(0, .004, 3)])}L${isoPts([P(1, .004, 3)])}"/>`;
+  s += B(.3, 0, 70, .4, .014, 130, 'm-tv') + isoFace(.3, .014, 70, 'b', isoTv(447 * .4, 130));
+  s += '<g class="spk" data-role="FRONT"></g><g class="spk" data-role="FL"></g>';
+  s += B(.28, 0, 0, .44, .1, 34, 'm-wood');
+  s += '<g class="spk" data-role="FC"></g><g class="spk" data-role="FR"></g><g class="spk" data-role="LFE"></g>';
+  // coffee table with the laptop (the PC that plays the sound)
+  s += B(.4, .4, 0, .2, .1, 22, 'm-wood');
+  s += B(.45, .43, 22, .09, .05, 2.5, 'm-dev pc') + B(.45, .43, 24.5, .09, .006, 32, 'm-dev pc') +
+       isoFace(.45, .436, 24.5, 'b', `<rect class="scr" x="3" y="-29" width="${(447 * .09 - 6).toFixed(1)}" height="26" rx="2"/>`);
+  // a plant in the corner
+  s += B(.94, .6, 0, .04, .04, 24, 'm-pot');
+  const [px, py] = P(.96, .62, 24);
+  s += `<g class="plant" transform="translate(${px.toFixed(1)} ${py.toFixed(1)})"><path d="M0 0C-4 -18 -16 -30 -28 -34C-18 -22 -10 -10 0 0"/>` +
+       '<path d="M0 0C2 -22 0 -42 -5 -56C5 -42 7 -20 0 0"/><path d="M0 0C6 -16 18 -28 30 -30C20 -18 9 -8 0 0"/><path d="M0 0C-1 -12 -10 -22 -20 -22C-12 -14 -6 -6 0 0"/></g>';
+  s += '<g class="spk" data-role="SL"></g>';
+  // sofa facing the screen, and you on it
+  s += B(.2, .6, 0, .05, .25, 34, 'm-sofa') + B(.25, .6, 0, .5, .22, 20, 'm-sofa') +
+       B(.27, .6, 20, .225, .18, 8, 'm-sofa') + B(.505, .6, 20, .225, .18, 8, 'm-sofa') +
+       B(.75, .6, 0, .05, .25, 34, 'm-sofa') + B(.2, .8, 0, .6, .05, 48, 'm-sofa');
+  const [yx, yy] = P(.5, .68, 62);
+  s += `<g class="you" transform="translate(${yx.toFixed(1)} ${yy.toFixed(1)})"><g class="you-rings" transform="scale(1 .5)"><circle r="44"/><circle r="44"/><circle r="44"/></g>` +
+       `<circle class="you-dot" r="15"/><text class="you-txt" y="4">YOU</text></g>`;
+  s += '<g class="spk" data-role="REAR"></g><g class="spk" data-role="SR"></g>';
+  return s;
+}
+function isoMount(el, tagFor){
+  el.insertAdjacentHTML('afterbegin', `<svg class="iso" viewBox="0 0 1200 720" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${isoScene()}</svg>` +
+                                      '<svg class="leads" aria-hidden="true"></svg>');
+  const st = {el, scene: el.querySelector('.iso'), leads: el.querySelector('.leads'), spk: {}, kind: {}, top: {}, tags: {}, lines: {}};
+  for(const g of st.scene.querySelectorAll('.spk')){
+    const role = g.dataset.role, sl = SLOTS.find(x => x.role === role), tag = tagFor(role);
+    st.spk[role] = g; st.tags[role] = tag;
+    tag.classList.add('side-' + sl.side);
+    tag.style.setProperty('--ax', (sl.ax / 12).toFixed(2) + '%');
+    tag.style.setProperty('--ay', (sl.ay / 7.2).toFixed(2) + '%');
+    tag.style.gridArea = role;
+    const mk = (tag, cls, r) => {
+      const e = document.createElementNS(SVGNS, tag);
+      if(cls) e.setAttribute('class', cls);
+      if(r) e.setAttribute('r', r);
+      st.leads.appendChild(e);
+      return e;
+    };
+    st.lines[role] = {line: mk('path', 'lead'), ping: mk('circle', 'ping', '4'), dot: mk('circle', 'dot', '3'), knee: mk('circle', 'knee', '3.5')};
+    isoSetModel(st, role, null);
+  }
+  if('ResizeObserver' in window) new ResizeObserver(() => isoLayout(st)).observe(el);
+  if('IntersectionObserver' in window) new IntersectionObserver((es) => { for(const e of es) el.classList.toggle('offscreen', !e.isIntersecting); }).observe(el);
+  try{ LAND_MQ.addEventListener('change', () => isoLayout(st)); }catch{}
+  window.addEventListener('resize', () => isoLayout(st));
+  return st;
+}
+function isoSetModel(st, role, kind){
+  if(st.kind[role] === kind && st.top[role] !== undefined) return false;
+  const s = ISO_SPOTS[role], m = isoModel(s, kind), [x, y] = isoP(s.a, s.b, s.h);
+  st.spk[role].innerHTML = `<ellipse class="halo" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="46" ry="23"/>` +
+    `<g class="rings" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(1 .5)"><circle r="48"/><circle r="48"/><circle r="48"/></g>` + m.svg +
+    isoCode(role, s, m.top) + isoPlus(s, m.top);
+  st.kind[role] = kind; st.top[role] = m.top;
+  return true;
+}
+// The channel code floating above a speaker (shown on narrow stages, where there are no leader lines).
+// "+" hovering over an empty position in the room view: drop a device here.
+function isoPlus(s, top){
+  const [x, y] = isoP(s.a, s.b, top + 28);
+  return `<g class="plus" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><circle r="12"/><path d="M-5 0H5M0 -5V5"/></g>`;
+}
+// Mark one position's leader: hot = playing / this device, empty = nothing connected, lv = level 0..1.
+function isoMark(st, role, hot, empty, lv){
+  const L = st.lines[role];
+  for(const e of [L.line, L.knee, L.ping]){ e.classList.toggle('hot', hot); e.classList.toggle('void', !!empty); }
+  L.line.style.setProperty('--lv', String(lv || 0));
+}
+function isoCode(role, s, top){
+  const text = PAIRS[role] ? PAIRS[role].join('+') : role, w = 22 + text.length * 15.5;
+  const [x, y] = isoP(s.a, s.b, top + 30);
+  return `<g class="spk-code" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><rect x="${(-w / 2).toFixed(1)}" y="-19" width="${w.toFixed(1)}" height="34" rx="17"/><text y="7">${text}</text></g>`;
+}
+const LAND_MQ = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
+function isoLayout(st){
+  const land = LAND_MQ.matches, narrow = land || st.el.clientWidth < 600;
+  st.el.classList.toggle('land', land);
+  if(st.el.classList.contains('narrow') !== narrow){
+    st.el.classList.toggle('narrow', narrow);
+    st.scene.setAttribute('viewBox', narrow ? '175 6 850 680' : '0 0 1200 720');
+  }
+  isoLeads(st);
+}
+// Leader lines: from the top of each speaker to the near end of its tag's underline.
+function isoLeads(st){
+  if(!st) return;
+  const sr = st.el.getBoundingClientRect();
+  if(!sr.width || !sr.height) return;
+  const m = st.scene.getScreenCTM();
+  if(!m) return;
+  st.leads.setAttribute('viewBox', `0 0 ${sr.width.toFixed(1)} ${sr.height.toFixed(1)}`);
+  if(st.el.classList.contains('narrow')) return;      // narrow: codes on the speakers instead of lines
+  for(const role in st.lines){
+    const tag = st.tags[role], s = ISO_SPOTS[role];
+    const q = new DOMPoint(...isoP(s.a, s.b, (st.top[role] || 0) + 7)).matrixTransform(m);
+    const sx = q.x - sr.left, sy = q.y - sr.top;
+    // speaker -> elbow at the near end of the tag -> along the tag as its underline
+    const r = tag.getBoundingClientRect(), left = r.left - sr.left, right = r.right - sr.left, by = r.bottom - sr.top;
+    const near = left + r.width / 2 > sx ? left : right, far = near === left ? right : left;
+    const {line, dot, ping, knee} = st.lines[role];
+    line.setAttribute('d', `M${sx.toFixed(1)} ${sy.toFixed(1)}L${near.toFixed(1)} ${by.toFixed(1)}L${far.toFixed(1)} ${by.toFixed(1)}`);
+    for(const c of [dot, ping]){ c.setAttribute('cx', sx.toFixed(1)); c.setAttribute('cy', sy.toFixed(1)); }
+    knee.setAttribute('cx', near.toFixed(1)); knee.setAttribute('cy', by.toFixed(1));
+  }
+}
+function renderPickScene(){
+  if(!pickStage) return;
+  const cur = currentRole();
+  for(const role in pickStage.spk){
+    const me = role === cur, radio = $('r-' + role), g = pickStage.spk[role];
+    isoSetModel(pickStage, role, me ? deviceKind() : null);   // this device's own model stands where it will play
+    g.classList.toggle('me', me);
+    g.classList.toggle('dis', !!(radio && radio.disabled && !me));
+    isoMark(pickStage, role, me, false, me ? .6 : 0);
+  }
+  isoLeads(pickStage);
+}
+
+function kindOf(d){
+  if(d.kind === 'phone' || d.kind === 'tablet' || d.kind === 'desktop') return d.kind;
+  const l = d.label || '';
+  return /iPad|Pad|Tab/i.test(l) ? 'tablet' : /Windows|Mac/.test(l) ? 'desktop' : 'phone';
+}
+const KIND_ICON = {phone: '#d-phone', tablet: '#d-tablet', desktop: '#d-laptop'};
+function kindName(k){ return {phone: tr('手机', 'phone'), tablet: tr('平板', 'tablet'), desktop: tr('电脑', 'computer')}[k] || ''; }
+function isLive(d){ return d.code === 'playing' || d.state === '播放中'; }
+function devLevel(role){ return Math.min(1, Math.sqrt(Math.max(0, ...channelsFor(role).map(c => ctlLevel[c] || 0)))); }
+
+(function buildRoom(){
+  for(const [id, w, h, a, p, ph, hm] of [['bgw1', 2400, 180, 46, 600, 0, 3], ['bgw2', 2400, 180, 30, 400, 1.3, 2], ['bgw3', 2400, 130, 34, 800, 2.1, 3]])
+    $(id).setAttribute('d', wavePath(w, h, a, p, ph, hm));
+  const stage = $('stage');
+  for(const sl of SLOTS){
+    const el = document.createElement('div');
+    el.className = 'slot' + (sl.opt ? ' opt' : '');
+    el.dataset.role = sl.role;
+    el.innerHTML = '<div class="slot-tag"><b></b><span></span></div><div class="slot-devs"></div><div class="slot-empty"><span></span></div>';
+    el.querySelector('b').textContent = PAIRS[sl.role] ? PAIRS[sl.role].join('+') : sl.role;
+    stage.appendChild(el);
+    slotEls[sl.role] = {root: el, devs: el.querySelector('.slot-devs'), name: el.querySelector('.slot-tag span'), empty: el.querySelector('.slot-empty span')};
+  }
+  roomStage = isoMount(stage, (role) => slotEls[role].root);
+  pickStage = isoMount($('pick'), (role) => document.querySelector('.spot[for="r-' + role + '"]'));
+  pickStage.scene.addEventListener('click', (e) => {
+    const g = e.target.closest && e.target.closest('.spk');
+    const radio = g && $('r-' + g.dataset.role);
+    if(radio && !radio.disabled && !radio.checked) radio.click();
+  });
+  roomStage.scene.addEventListener('click', (e) => {
+    if(suppressClick) return;
+    const g = e.target.closest && e.target.closest('.spk');
+    const chip = g && slotEls[g.dataset.role].devs.firstElementChild;
+    if(chip) openPop(Number(chip.dataset.id));
+  });
+  if(document.fonts && document.fonts.ready) document.fonts.ready.then(() => { isoLeads(pickStage); isoLeads(roomStage); });
+  const roles = $('popRoles');
+  for(const r of ASSIGNABLE){
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.role = r; b.textContent = PAIRS[r] ? PAIRS[r].join('+') : r;
+    b.addEventListener('click', () => { if(popId !== null) assignRole(popId, r); });
+    roles.appendChild(b);
+  }
+  $('popClose').addEventListener('click', closePop);
+  $('popSwap').addEventListener('change', () => {
+    if(popId === null) return;
+    send({type: 'device', id: popId, swap: $('popSwap').checked});
+  });
+  $('popIdentify').addEventListener('click', () => {
+    const d = findDev(popId); if(!d) return;
+    send({type: 'device', id: popId, identify: true});
+    toast(tr(`正在定位 ${d.label || '设备'}：它会闪屏并“嘀”三声`, `Locating ${d.label || 'the device'}: it flashes and beeps three times`));
+  });
+  $('popTest').addEventListener('click', () => {
+    const d = findDev(popId); if(!d) return;
+    channelsFor(d.role).forEach((c, i) => setTimeout(() => send({type: 'test', role: c}), i * 1200));
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if(popId === null) return;
+    if(e.target.closest && (e.target.closest('#devPop') || e.target.closest('.dev') || e.target.closest('#stage .spk'))) return;
+    closePop();
+  });
+  document.addEventListener('keydown', (e) => { if(e.key === 'Escape' && popId !== null){ const id = popId; closePop(); const c = roomChips.get(id); if(c) c.focus(); } });
+})();
+function labelRoom(){
+  for(const sl of SLOTS){
+    const s = slotEls[sl.role];
+    setText(s.name, roleLabel(sl.role).replace(/ [A-Z]+$/, ''));
+    setText(s.empty, sl.opt ? tr('可选 · 拖设备到这里', 'optional · drop a device here') : tr('空位 · 拖设备到这里', 'empty · drop a device here'));
+  }
+  document.querySelectorAll('.you-txt').forEach(t => setText(t, tr('你', 'YOU')));
+  document.querySelectorAll('.tv-txt').forEach(t => setText(t, tr('电脑 · 屏幕', 'PC · SCREEN')));
+  document.querySelectorAll('.spot').forEach(l => { l.dataset.me = tr('本机', 'THIS DEVICE'); });
+  renderPickCaption();
+  setText($('popRoleLabel'), tr('声道 / 角色', 'Channel / role'));
+  setText($('popSwapText'), tr('交换左右', 'Swap left / right'));
+  setText($('popIdentifyText'), tr('定位设备', 'Locate'));
+  setText($('popTestText'), tr('测试', 'Test'));
+  $('popClose').setAttribute('aria-label', tr('关闭', 'Close'));
+  renderRoom();
+  isoLeads(roomStage);
+}
+function roleDesc(role){
+  return {
+    FL: tr('放在你左前方的设备，播放前左声道。', 'The device in front of you on the left: plays the front left channel.'),
+    FR: tr('放在你右前方的设备，播放前右声道。', 'The device in front of you on the right: plays the front right channel.'),
+    FRONT: tr('一台设备同时播放前左和前右，例如笔记本、电视音箱或横放的平板。', 'One device plays both front left and front right, e.g. a laptop, a TV speaker or a tablet in landscape.'),
+    FC: tr('放在屏幕正下方，播放真正的中置声道（对白、人声）；例如电脑自己的喇叭。', 'Right under the screen: plays the real centre channel (dialogue, vocals), e.g. the PC\'s own speakers.'),
+    LFE: tr('接了低音音箱或大蓝牙音箱的设备，播放低频效果声道和各声道的重低音。', 'A device connected to a subwoofer or a big Bluetooth speaker: plays the LFE channel and the deep bass of every channel.'),
+    SL: tr('放在你左后方的设备，播放后左声道。', 'The device behind you on the left: plays the rear left channel.'),
+    SR: tr('放在你右后方的设备，播放后右声道。', 'The device behind you on the right: plays the rear right channel.'),
+    REAR: tr('一台平板横放在你身后，同时播放后左和后右。', 'A tablet in landscape behind you plays both rear left and rear right.'),
+    CONTROL: tr('查看各声道的音量、状态，统一管理所有设备。', 'See every channel\'s level and status and manage every device.')
+  }[role] || '';
+}
+function renderPickCaption(){
+  const role = currentRole(), cap = $('pickCaption');
+  cap.textContent = '';
+  const b = document.createElement('b');
+  b.textContent = role === 'CONTROL' ? tr('面板', 'PANEL') : (PAIRS[role] ? PAIRS[role].join('+') : role);
+  cap.append(b, roleLabel(role).replace(/ [A-Z]+$/, '') + ' — ' + roleDesc(role));
+  renderPickScene();
+}
+function findDev(id){ return ((ctl && ctl.devices) || []).find(d => d.id === id); }
+function assignRole(id, role){
+  const d = findDev(id);
+  if(!d || d.role === role) return;
+  send({type: 'device', id, role});
+  pendingMove.set(id, {role, at: Date.now()});
+  toast(tr(`已让 ${d.label || '设备'} 切换到 ${roleLabel(role)}`, `Switching ${d.label || 'the device'} to ${roleLabel(role)}`));
+  renderRoom();
+}
+function makeChip(d){
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'dev enter'; b.dataset.id = d.id;
+  b.innerHTML = '<span class="dev-wave" aria-hidden="true"><i></i><i></i></span><svg class="dev-ico" aria-hidden="true"><use href="#i-phone"/></svg>' +
+                '<span class="dev-txt"><b></b><small></small></span><i class="ddot"></i><span class="dev-lv" aria-hidden="true"></span>';
+  b.addEventListener('animationend', (e) => { if(e.animationName === 'cyIn') b.classList.remove('enter'); });
+  b.addEventListener('pointerdown', onChipDown);
+  b.addEventListener('pointermove', onChipMove);
+  b.addEventListener('pointerup', onChipUp);
+  b.addEventListener('pointercancel', onChipCancel);
+  b.addEventListener('click', () => { if(suppressClick) return; popId === Number(b.dataset.id) ? closePop() : openPop(Number(b.dataset.id)); });
+  return b;
+}
+function updateChip(b, d){
+  const k = kindOf(d);
+  const use = b.querySelector('use');
+  if(use.getAttribute('href') !== KIND_ICON[k]) use.setAttribute('href', KIND_ICON[k]);
+  setText(b.querySelector('b'), d.label || tr('设备', 'Device'));
+  const extra = PAIRS[d.role] && d.swap ? tr(' · 已交换左右', ' · L/R swapped') : '';
+  setText(b.querySelector('small'), d.ip + ' · ' + kindName(k) + extra);
+  const live = isLive(d);
+  b.classList.toggle('live', live);
+  const dot = 'ddot ' + (live ? 'ok' : 'warn');
+  if(b.querySelector('.ddot').className !== dot) b.querySelector('.ddot').className = dot;
+  b.style.setProperty('--lv', devLevel(d.role).toFixed(3));
+  b.setAttribute('aria-label', `${d.label || tr('设备', 'Device')}, ${roleLabel(d.role)}, ${live ? tr('播放中', 'playing') : (d.state || '')}`);
+}
+function clearRoom(){
+  for(const c of roomChips.values()) c.remove();
+  roomChips.clear(); pendingMove.clear(); closePop();
+  for(const r in slotEls){
+    slotEls[r].root.classList.remove('filled');
+    if(roomStage){ isoSetModel(roomStage, r, null); roomStage.spk[r].classList.remove('on', 'live'); roomStage.spk[r].classList.add('empty'); }
+  }
+  setText($('roomCount'), '');
+}
+function renderRoom(){
+  if(!ctl) return;
+  const devs = ctl.devices || [], seen = new Set(), now = Date.now();
+  for(const d of devs){
+    seen.add(d.id);
+    let chip = roomChips.get(d.id);
+    if(!chip){ chip = makeChip(d); roomChips.set(d.id, chip); }
+    updateChip(chip, d);
+    let role = d.role;
+    const pend = pendingMove.get(d.id);
+    if(pend){ if(now - pend.at > 8000 || d.role === pend.role) pendingMove.delete(d.id); else role = pend.role; }
+    chip.classList.toggle('pending', pendingMove.has(d.id));
+    const host = slotEls[role] && slotEls[role].devs;
+    if(host && chip.parentNode !== host && !(drag && drag.chip === chip)) host.appendChild(chip);
+  }
+  for(const [id, chip] of roomChips){
+    if(seen.has(id)) continue;
+    chip.remove(); roomChips.delete(id); pendingMove.delete(id);
+    if(popId === id) closePop();
+  }
+  let moved = false;
+  for(const r in slotEls){
+    const s = slotEls[r], filled = s.devs.children.length > 0, lv = filled ? devLevel(r).toFixed(3) : '0';
+    s.root.classList.toggle('filled', filled);
+    s.root.style.setProperty('--lv', lv);
+    if(!roomStage) continue;
+    // the model at this position follows the first device there (phone / tablet / laptop), else an empty speaker
+    const first = filled ? findDev(Number(s.devs.firstElementChild.dataset.id)) : null;
+    if(isoSetModel(roomStage, r, first ? kindOf(first) : null)) moved = true;
+    const live = filled && [...s.devs.children].some(c => c.classList.contains('live')), g = roomStage.spk[r];
+    g.classList.toggle('empty', !filled); g.classList.toggle('on', filled); g.classList.toggle('live', live);
+    g.style.setProperty('--lv', lv);
+    isoMark(roomStage, r, live, !filled, Number(lv));
+    const sig = s.devs.children.length + ':' + s.root.offsetHeight;
+    if(s.sig !== sig){ s.sig = sig; moved = true; }
+  }
+  if(moved) isoLeads(roomStage);
+  const n = devs.length;
+  setText($('roomCount'), tr(`${n} 台设备在线`, `${n} DEVICE${n === 1 ? '' : 'S'} ONLINE`));
+  if(popId !== null) renderPop(false);
+}
+function openPop(id){ popId = id; renderPop(true); }
+function closePop(){ popId = null; $('devPop').hidden = true; }
+function renderPop(place){
+  const d = findDev(popId);
+  if(!d){ closePop(); return; }
+  const pop = $('devPop'), k = kindOf(d);
+  pop.hidden = false;
+  $('popIco').setAttribute('href', KIND_ICON[k]);
+  setText($('popName'), d.label || tr('设备', 'Device'));
+  setText($('popSub'), `${d.ip} · ${kindName(k)} · ${roleLabel(d.role)} · ${isLive(d) ? tr('播放中', 'playing') : (d.state || '—')}`);
+  const pend = pendingMove.get(d.id), current = pend ? pend.role : d.role;
+  for(const b of $('popRoles').children) b.setAttribute('aria-pressed', String(b.dataset.role === current));
+  $('popSwapRow').hidden = !PAIRS[d.role];
+  if(document.activeElement !== $('popSwap')) $('popSwap').checked = !!d.swap;
+  const ms = (v) => v == null ? '—' : Math.round(v) + ' ms';
+  const g = d.diag || {}, khz = g.sr ? (g.sr / 1000).toFixed(1) + ' kHz' : '—';
+  setText($('popStat'), tr(`往返 ${ms(d.rtt)} · 余量 ${ms(d.ahead)} · 输出 ${ms(d.latency)} · 卡顿 ${d.glitches}\n` +
+                           `输出缓冲 ${g.buf || '—'} · ${khz} · 本机断音 ${g.under ?? '—'} · 喇叭上限 ${g.ceil ? g.ceil + '%' : '—'} · ${g.mode === 'playback' ? '稳定播放' : '低延迟'} · 页面 ${g.ver || '旧版'}`,
+                           `RTT ${ms(d.rtt)} · buffer ${ms(d.ahead)} · output ${ms(d.latency)} · dropouts ${d.glitches}\n` +
+                           `output buffer ${g.buf || '—'} · ${khz} · local underruns ${g.under ?? '—'} · speaker max ${g.ceil ? g.ceil + '%' : '—'} · ${g.mode || '—'} · page ${g.ver || 'old'}`));
+  if(!place) return;
+  const chip = roomChips.get(d.id), room = $('room');
+  if(!chip) return;
+  const rr = room.getBoundingClientRect(), cr = chip.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = cr.left - rr.left + cr.width / 2 - w / 2;
+  left = Math.max(12, Math.min(rr.width - w - 12, left));
+  let top = cr.bottom - rr.top + 10;
+  if(top + h > rr.height - 8) top = Math.max(8, cr.top - rr.top - h - 10);
+  pop.style.left = left + 'px'; pop.style.top = top + 'px';
+}
+// Drag and drop with pointer events: the same code for mouse, pen and touch.
+function onChipDown(e){
+  if(e.button !== 0) return;
+  const chip = e.currentTarget;
+  drag = {chip, id: Number(chip.dataset.id), x: e.clientX, y: e.clientY, active: false, ghost: null, over: null, pid: e.pointerId};
+  try{ chip.setPointerCapture(e.pointerId); }catch{}
+}
+function onChipMove(e){
+  if(!drag || drag.chip !== e.currentTarget) return;
+  if(!drag.active){
+    if(Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) return;
+    drag.active = true; closePop();
+    const g = drag.chip.cloneNode(true);
+    g.classList.remove('enter', 'pending'); g.classList.add('dev-ghost'); g.removeAttribute('data-id');
+    document.body.appendChild(g); drag.ghost = g;
+    drag.chip.classList.add('dragging'); $('stage').classList.add('dragmode');
+  }
+  e.preventDefault();
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  const hit = el && el.closest ? el.closest('#stage .slot, #stage .spk') : null;
+  const slot = hit ? slotEls[hit.dataset.role].root : null;
+  if(drag.over !== slot){
+    if(drag.over){ drag.over.classList.remove('over'); roomStage.spk[drag.over.dataset.role].classList.remove('over'); }
+    drag.over = slot;
+    if(slot){ slot.classList.add('over'); roomStage.spk[slot.dataset.role].classList.add('over'); }
+  }
+}
+function endDrag(apply){
+  const d = drag; drag = null;
+  if(!d || !d.active) return;
+  suppressClick = true; setTimeout(() => { suppressClick = false; }, 0);
+  if(d.ghost) d.ghost.remove();
+  d.chip.classList.remove('dragging'); $('stage').classList.remove('dragmode');
+  if(d.over){
+    d.over.classList.remove('over'); roomStage.spk[d.over.dataset.role].classList.remove('over');
+    if(apply) assignRole(d.id, d.over.dataset.role);
+  }
+}
+function onChipUp(e){ if(drag && drag.chip === e.currentTarget) endDrag(true); }
+function onChipCancel(e){ if(drag && drag.chip === e.currentTarget) endDrag(false); }
+
+// ---- adaptive effects ----
+// full: everything.  lite: no blur / glow filters / moving background (slow devices, or when the frame
+// rate drops).  off: no animation at all - automatic while this device plays audio, because the audio
+// callback shares the main thread with the page and every stall there is an audible dropout.
+var fxPref = 'auto', fxAuto = 'full';
+function fxStartLevel(){
+  const cores = navigator.hardwareConcurrency || 8, mem = navigator.deviceMemory || 8;
+  return deviceKind() === 'tablet' || cores <= 4 || mem <= 3 ? 'lite' : 'full';
+}
+function fxLevel(){
+  if(fxPref !== 'auto') return fxPref;
+  if(running && session && session.role !== 'CONTROL') return 'off';
+  return fxAuto;
+}
+function applyFx(){
+  const lv = fxLevel(), el = document.documentElement;
+  el.classList.toggle('fx-lite', lv !== 'full');
+  el.classList.toggle('fx-off', lv === 'off');
+  for(const b of $('fxChips').children) b.setAttribute('aria-pressed', String(b.dataset.fx === fxPref));
+  setText($('fxNow'), {full: tr('当前：完整', 'now: full'), lite: tr('当前：精简', 'now: lite'), off: tr('当前：关闭', 'now: off')}[lv]);
+}
+// Frame-rate probe: about 2 s of animation frames; a slow page steps down one level (never back up on its own).
+function fxProbe(){
+  if(fxPref !== 'auto' || document.hidden || fxLevel() === 'off') return;
+  let n = 0, slow = 0, start = 0, last = 0;
+  const tick = (t) => {
+    if(!start){ start = last = t; return requestAnimationFrame(tick); }
+    const dt = t - last; last = t; n++;
+    if(dt > 34) slow++;
+    if(t - start < 2000) return requestAnimationFrame(tick);
+    if(document.hidden || fxLevel() === 'off') return;
+    const fps = n * 1000 / (t - start);
+    if(fxAuto === 'full' && (fps < 45 || slow > n * .15)) fxAuto = 'lite';
+    else if(fxAuto === 'lite' && (fps < 24 || slow > n * .3)) fxAuto = 'off';
+    else return;
+    applyFx();
+  };
+  requestAnimationFrame(tick);
+}
+(function initFx(){
+  fxPref = store.get('fx', 'auto');
+  if(!['auto', 'full', 'lite', 'off'].includes(fxPref)) fxPref = 'auto';
+  fxAuto = fxStartLevel();
+  for(const b of $('fxChips').children) b.addEventListener('click', () => { fxPref = b.dataset.fx; store.set('fx', fxPref); applyFx(); });
+  applyFx();
+  setTimeout(fxProbe, 2500);
+  setInterval(fxProbe, 15000);
+})();
+
 // ---- language switch ----
 function applyLang(){
   document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
@@ -1716,7 +2953,9 @@ function applyLang(){
     : tr(' 当前浏览器在 http 下无法自动保持常亮，请把系统自动锁屏时间调长。', ' This browser cannot keep the screen on over http - set a long auto-lock time.');
   if(endMsg && endMsg.cls === 'idle' && !running) endMsg = null;   // "stopped" is re-said in the new language on the next stop
   labelCards();
-  showSwap();
+  labelRoom();
+  applyFx();
+  labelPair();
   if(running) setControls(true); else updateRoleUI();
   if(running && session) mediaMetadata(session.role);
   tipsShown = '';
@@ -1745,6 +2984,8 @@ window.addEventListener('focus', () => { if(running) resumeAudio(); });
   swapLR = store.get('swap.' + orientationKey(), store.get('swap', '0')) === '1';
   $('swapLR').checked = swapLR;
   hpfOn = store.get('hpf', IS_MOBILE ? '1' : '0') === '1';     // default: on for phones/tablets only
+  ceilPct = clamp(Number(store.get('ceil', IS_MOBILE ? 72 : 100)) || 100, 30, 100);
+  showCeil();
   $('hpf').checked = hpfOn;
   // Pairing code: a link like http://192.168.137.1:8765/#pin=123456 fills it in; otherwise reuse the last good one.
   const hashPin = (location.hash.match(/(?:^#|&)pin=(\d{6})(?:&|$)/) || [])[1];

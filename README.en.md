@@ -46,9 +46,12 @@ StereoBridge captures the **real multi-channel audio** Windows is playing (4.0 /
 | **Scan to join** | The console and the control panel show a QR code; the phone camera opens the page with the pairing code filled in |
 | **Multi-device sync** | One shared timeline and buffer; each device's own output latency (Bluetooth included) is measured and compensated; one-click auto calibration with the PC microphone |
 | **Subwoofer** | Plays the LFE channel of 5.1 / 7.1; *bass management* also sends every channel's bass below 120 Hz to it (what an AV receiver does), so stereo music has bass too; 120 Hz Linkwitz-Riley low-pass on the PC |
-| **Control panel** | All six channels on one screen: live levels, device, status light, round trip / buffer / output delay; per-channel volume, mute, delay offset; master volume; test every channel |
+| **Room view** | An isometric living room: connected devices appear at their positions as a phone / tablet / laptop model; drag a device to change its channel, tap it to swap left/right, locate it (flash + beep) or test it |
+| **Front stereo** | One device plays front left + right (FL+FR), e.g. a laptop or TV speaker; the same for the rear (SL+SR) |
+| **Control panel** | All six channels on one screen: live levels, device, status light, round trip / buffer / output delay; per-channel volume, mute, delay offset; master volume; test every channel; per-device diagnostics |
 | **Adaptive buffer** | Raised automatically on dropouts, then glides back to your value once the network is stable - inaudibly |
-| **No distortion** | Peak limiter + soft clipping instead of hard clipping, smoothed volume changes and stream seams; optional bass protection for small phone speakers |
+| **No distortion** | Peak limiter + soft clipping on the PC and an output limiter on every device (never clips); *Speaker maximum* sets each speaker's own ceiling, with a test sound; speaker protection removes deep bass; real-time priority capture that rides out a busy PC |
+| **Smooth** | Phones / tablets use the stable output mode and a bigger buffer that grows on dropouts; animations adapt to the device and pause while it plays |
 | **Made for phones** | Plays with the iPhone silent switch on; lock-screen / notification controls; resumes after calls or other apps; duplicate-role warning; tablets remember left/right per orientation |
 | **Honest signal status** | Always labelled "PCM channel-based (not Dolby Atmos)"; missing rear / centre / LFE signal is shown as such |
 | **Bilingual** | English / Chinese page, server messages, calibration results and console output |

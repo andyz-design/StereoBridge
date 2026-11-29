@@ -657,6 +657,146 @@ async def scenario_sub_english(browser):
         await d.ctx.close()
     await b.cleanup(None)
 
+# ----------------------------------------------------------------------------- scenario 4: front pair, room view
+async def scenario_room(browser):
+    print("\n=== 场景 4：前置立体声 FL+FR + 控制面板房间布局（拖动换声道、交换左右、定位）===", flush=True)
+    b = srv.StereoBridge("123456", True, "quad")
+    await b.startup(None)
+    b.settings.auto_buffer = False
+    front = Device(browser, b, "Laptop", "FRONT", "10.4.0.1", 900, 1200)
+    ph = Device(browser, b, "Pixel", "FL", "10.4.0.2")
+    ctl = Device(browser, b, "PC", "CONTROL", "10.4.0.3", 1280, 1700)
+    for d in (front, ph, ctl):
+        await d.open()
+    ok = await wait_for(lambda: _is(front, "播放中"), 15) and await wait_for(lambda: _is(ph, "播放中"), 15)
+    check("前置立体声设备与前左手机都进入“播放中”", ok, f"{await front.pill()} / {await ph.pill()}")
+    await asyncio.sleep(1.0)
+    cap = await front.capture(2.0)
+    check("前置立体声：一台设备左喇叭 = FL（440 Hz），右喇叭 = FR（660 Hz）",
+          abs(dom(cap["l"]) - 440) < 8 and abs(dom(cap["r"]) - 660) < 8, f"L={dom(cap['l']):.0f} R={dom(cap['r']):.0f}")
+
+    await asyncio.sleep(0.6)
+    slots = await ctl.ev("()=>Object.fromEntries(Object.entries(slotEls).map(([r,s])=>[r,[...s.devs.querySelectorAll('.dev-txt b')].map(x=>x.textContent)]))")
+    count = await ctl.text("#roomCount")
+    check("房间布局自动把设备放到各自的位置（FL+FR 在前置立体声位，手机在前左位）",
+          slots["FRONT"] == ["Windows"] and len(slots["FL"]) == 1 and count == "2 台设备在线", f"{slots} | {count}")
+    kinds = await ctl.ev("()=>[...document.querySelectorAll('.dev use')].map(u=>u.getAttribute('href'))")
+    check("房间布局按设备类型显示图标", len(kinds) == 2 and all(k in ("#d-phone", "#d-laptop", "#d-tablet") for k in kinds), str(kinds))
+
+    # drag the FL phone onto the SR position
+    await ctl.page.locator("#stage").scroll_into_view_if_needed()
+    chip = ctl.page.locator(".slot[data-role=FL] .dev").first
+    src, dst = await chip.bounding_box(), await ctl.page.locator(".slot[data-role=SR]").bounding_box()
+    await ctl.page.mouse.move(src["x"] + src["width"] / 2, src["y"] + src["height"] / 2)
+    await ctl.page.mouse.down()
+    await ctl.page.mouse.move(dst["x"] + dst["width"] / 2, dst["y"] + dst["height"] / 2, steps=12)
+    over = await ctl.ev("()=>!!document.querySelector('.slot[data-role=SR].over') && !!document.querySelector('.dev-ghost')")
+    await ctl.page.mouse.up()
+    switched = await wait_for(lambda: ph.ev("()=>session && session.role === 'SR' && $('pill').textContent === '播放中'"), 12)
+    check("在控制面板把前左手机拖到 SR 位置：拖动时目标位高亮，手机自动改为 SR 并继续播放", over and switched,
+          f"over={over} role={await ph.ev('()=>session && session.role')} pill={await ph.pill()}")
+    cap = await ph.capture(2.0)
+    check("改为 SR 后手机播放的是 SR（1320 Hz）", abs(dom(cap["l"]) - 1320) < 8, f"{dom(cap['l']):.0f}")
+    await asyncio.sleep(0.8)
+    moved = await ctl.ev("()=>({sr: slotEls.SR.devs.children.length, fl: slotEls.FL.devs.children.length})")
+    roles = sorted(p.role for p in b.clients)
+    check("服务端与房间布局都更新：设备出现在 SR 位置，前左位空出", moved == {"sr": 1, "fl": 0} and roles == ["FRONT", "SR"],
+          f"{moved} {roles}")
+    note = await ph.ev("()=>({radio: $('r-SR').checked, toast: $('toast').textContent})")
+    check("手机页面同步选中 SR 并提示是控制面板改的", note["radio"] and "控制面板" in note["toast"], str(note))
+
+    # popover on the front device: swap left/right remotely, then locate it
+    await ctl.page.click(".slot[data-role=FRONT] .dev")
+    vis = await ctl.ev("()=>!$('devPop').hidden && !$('popSwapRow').hidden && document.querySelector('#popRoles [aria-pressed=true]').dataset.role")
+    check("点设备打开操作面板，当前角色高亮，立体声设备显示“交换左右”", vis == "FRONT", str(vis))
+    await ctl.page.click("#popSwapRow")
+    swapped = await wait_for(lambda: front.ev("()=>swapLR === true"), 5)
+    await asyncio.sleep(1.2)
+    cap = await front.capture(2.0)
+    check("远程交换左右：前置设备左喇叭变成 FR（660 Hz），右喇叭 FL（440 Hz）",
+          swapped and abs(dom(cap["l"]) - 660) < 8 and abs(dom(cap["r"]) - 440) < 8, f"L={dom(cap['l']):.0f} R={dom(cap['r']):.0f}")
+    reported = await wait_for(lambda: ctl.ev("()=>document.querySelector('.slot[data-role=FRONT] .dev small').textContent.includes('已交换')"), 5)
+    check("控制面板显示该设备已交换左右", reported)
+    await ctl.page.click("#popIdentify")
+    located = await wait_for(lambda: front.ev("()=>!$('flash').hidden && $('toast').textContent.includes('定位')"), 5)
+    check("“定位设备”：目标设备闪屏并提示", located)
+    await ctl.page.keyboard.press("Escape")
+    check("Esc 关闭操作面板", await ctl.ev("()=>$('devPop').hidden"))
+    if SHOTS:
+        await ctl.page.screenshot(path=str(SHOTS / "control_room.png"), full_page=True)
+        await front.page.screenshot(path=str(SHOTS / "front_pair.png"), full_page=True)
+
+    errs = {d.name: d.errors for d in (front, ph, ctl) if d.errors}
+    check("场景 4 页面没有 JavaScript 错误", not errs, str(errs)[:200])
+    for d in (front, ph, ctl):
+        await d.ctx.close()
+    await b.cleanup(None)
+
+
+TABLET_UA = "Mozilla/5.0 (Linux; Android 13; MatePad Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+
+
+async def scenario_perf(browser):
+    print("\n=== 场景 5：平板性能自适应（精简动画、播放时关闭动画、输出缓冲自动加大）===", flush=True)
+    b = srv.StereoBridge("123456", True, "quad")
+    await b.startup(None)
+    b.settings.auto_buffer = False
+    tab = Device(browser, b, "MatePad", "REAR", "10.5.0.1", 1024, 768, user_agent=TABLET_UA)
+    await tab.open(connect=False)
+    fx = "()=>({lite: document.documentElement.classList.contains('fx-lite'), off: document.documentElement.classList.contains('fx-off')})"
+    check("平板打开页面时自动使用精简动画", await tab.ev(fx) == {"lite": True, "off": False}, str(await tab.ev(fx)))
+    await tab.page.click("#connect")
+    ok = await wait_for(lambda: _is(tab, "播放中"), 15)
+    check("平板播放时装饰动画全部关闭（保证声音流畅）", ok and (await tab.ev(fx))["off"], str(await tab.ev(fx)))
+    await asyncio.sleep(1.5)
+    diag = next((p.diag for p in b.clients if p.role == "REAR"), None) or {}
+    check("平板使用稳定播放模式和 72% 的喇叭上限，并上报给电脑",
+          diag.get("mode") == "playback" and diag.get("ceil") == 72 and abs(await tab.ev("()=>speakerCeil()") - 0.6984) < 1e-3, str(diag))
+    await tab.ev("()=>{const r=$('ceil');r.value=55;r.dispatchEvent(new Event('input'))}")
+    saved = await tab.ev("()=>({pct: ceilPct, shown: $('ceilValue').textContent, stored: localStorage.getItem('sb.ceil')})")
+    check("拖动「喇叭最大音量」立即生效并保存在本机", saved == {"pct": 55, "shown": "55%", "stored": "55"}, str(saved))
+    await tab.ev("()=>testCeiling()")
+    await tab.ev("()=>{const r=$('ceil');r.value=72;r.dispatchEvent(new Event('input'))}")
+    before = await tab.ev("()=>node.bufferSize")
+    for _ in range(4):        # main-thread stalls, like heavy page work on a slow tablet
+        await tab.ev("()=>{ const e = performance.now() + 400; while(performance.now() < e); }")
+        await asyncio.sleep(0.7)
+    grown = await wait_for(lambda: tab.ev("()=>node.bufferSize === 8192"), 6)
+    check("主线程卡顿造成输出断音后，输出缓冲自动加大并记住", grown and before == 4096 and await tab.ev("()=>localStorage.getItem('sb.outbuf')") == "8192",
+          f"{before} -> {await tab.ev('()=>node.bufferSize')}")
+    await asyncio.sleep(2.0)
+    cap = await tab.capture(2.0)
+    check("加大缓冲后继续正确播放：左 SL（880 Hz），右 SR（1320 Hz）",
+          abs(dom(cap["l"]) - 880) < 10 and abs(dom(cap["r"]) - 1320) < 10, f"L={dom(cap['l']):.0f} R={dom(cap['r']):.0f}")
+    await tab.page.click("#connect")
+    await asyncio.sleep(0.3)
+    check("停止播放后恢复精简动画", await tab.ev(fx) == {"lite": True, "off": False}, str(await tab.ev(fx)))
+    # output protection: a full-scale 1 kHz tone (as interpolation overshoot / loud gain would produce)
+    lim = await tab.ev("""()=>{
+      const n = 4096, a = new Float32Array(n), b = new Float32Array(n), run = (amp, blocks, ceil) => {
+        let pk = 0, over = 0;
+        for(let k = 0; k < blocks; k++){
+          for(let i = 0; i < n; i++) a[i] = b[i] = amp * Math.sin(2 * Math.PI * 1000 * (k * n + i) / 48000);
+          protectOutput(a, b, ceil, 48000);
+          pk = 0; for(let i = 0; i < n; i++){ const v = Math.abs(a[i]); if(v > pk) pk = v; if(v > over) over = v; }
+        }
+        return {last: pk, max: over};
+      };
+      limGain = 1;
+      const loud = run(1.15, 6, 0.71), quiet = run(0.3, 30, 0.71);
+      limGain = 1;
+      const full = run(1.15, 6, 0.97);
+      limGain = 1;
+      return {loud, quiet, full};
+    }""")
+    check("小喇叭保护：超满幅的响亮信号输出峰值不超过 0.71，之后安静段落音量自动恢复",
+          lim["loud"]["max"] <= 0.711 and lim["loud"]["last"] > 0.6 and abs(lim["quiet"]["last"] - 0.3) < 0.01, str(lim))
+    check("关闭小喇叭保护时输出也不会削波（峰值 < 0.97）", lim["full"]["max"] <= 0.971, str(lim["full"]))
+    errs = tab.errors
+    check("场景 5 页面没有 JavaScript 错误", not errs, str(errs)[:200])
+    await tab.ctx.close()
+    await b.cleanup(None)
+
 
 async def main():
     async with async_playwright() as p:
@@ -665,6 +805,8 @@ async def main():
             await scenario_quad(browser)
             await scenario_stereo(browser)
             await scenario_sub_english(browser)
+            await scenario_room(browser)
+            await scenario_perf(browser)
         finally:
             await browser.close()
     bad = [r for r in results if not r[1]]

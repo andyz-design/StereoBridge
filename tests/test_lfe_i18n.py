@@ -30,7 +30,7 @@ def test_lfe_is_the_sixth_routed_column_with_its_own_packet():
     assert sr.ALL_ROLES == ("FL", "FR", "SL", "SR", "FC", "LFE") and sr.ALL_INDEX["LFE"] == 5
     block = np.tile(0.1 * np.arange(1, 7), (960, 1)).astype(np.float32)
     packets = sr.pack_roles(block, 0, 0.0)
-    assert set(packets) == {"FL", "FR", "SL", "SR", "FC", "LFE", "REAR"}
+    assert set(packets) == {"FL", "FR", "SL", "SR", "FC", "LFE", "REAR", "FRONT"}
     assert np.all(np.frombuffer(packets["LFE"][12:], dtype="<i2") == int(0.6 * 32767))
 
 
