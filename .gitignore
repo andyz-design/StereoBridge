@@ -3,6 +3,17 @@
 stereobridge-pin.txt
 stereobridge-settings.json
 *.json.tmp
+# secrets: environment files, private keys and code-signing certificates
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+# logs and crash dumps (the service's console output lists the devices and addresses on your network)
+*.log
+*.dmp
 # IDE project files (contain local paths)
 .idea/
 .vscode/
