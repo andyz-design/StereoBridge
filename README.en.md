@@ -4,20 +4,64 @@
 
 **Turn the phones and tablets you already own into a real multi-channel surround system for your Windows PC.**
 
+[中文](README.md) · **English** · [Download v4.3.0](../../releases/latest) · [Get started](#get-started-with-v430) · [Design docs](docs/redesign)
+
+<img src="docs/images/v4.3-demo.gif" alt="StereoBridge v4.3.0 desktop client: dragging the master volume, then scrolling through the room view and the six channel cards" width="100%">
+
 *Over Wi-Fi, in the browser, no app to install.*
 
-[中文](README.md) · **English**
-
+![Version](https://img.shields.io/badge/version-v4.3.0-3b82f6)
 [![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-2b2f36)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-2b2f36)
 ![Clients](https://img.shields.io/badge/clients-iPhone%20%C2%B7%20Android%20%C2%B7%20iPad%20%C2%B7%20tablets-2b2f36)
 
-[Download](../../releases/latest) · [Quick start](#quick-start) · [Design docs](docs/redesign)
-
-<img src="docs/images/ex.gif" alt="StereoBridge control panel: live levels, volume, offsets and status for every channel" width="100%">
+[What's new](#whats-new-in-v430) · [What it does](#what-it-does) · [Features](#features) · [Quick start](#quick-start) · [Earlier versions](#earlier-versions)
 
 </div>
+
+## What's new in v4.3.0
+
+**This is the latest version.** The interface was rebuilt from scratch, the PC gets a desktop client that simply opens, audio leaves on a steadier beat and the service uses less CPU. Nothing changes on phones and tablets: scan, pick a position, start playing. The introductions of earlier versions are kept further down under [Earlier versions](#earlier-versions).
+
+| | |
+|---|---|
+| **Windows desktop client** | Open it from the Start menu and you are in the control panel: it starts the audio service by itself, no console window. The installer carries the audio service, so the PC does not need Python |
+| **Adding a device** | *Add a device* at the top right shows the QR code and the pairing code; the phone camera opens the player page with the code filled in |
+| **New interface** | The whole page was rewritten: a cleaner layout, a light / dark appearance that follows the system with a switch in the top bar; a two-column console (room view + controls) on wide screens, status and the main actions pinned to the bottom on phones |
+| **The room view stays** | The isometric living room is exactly as before: devices appear at their positions, drag one to change its channel, tap it to swap left/right, locate or test it |
+| **Steadier timing** | The PC paces its 20 ms packets and clock-sync replies with a high-resolution clock: the median deviation of the packet spacing went from 4.4 ms to 0.5 ms |
+| **Lighter on the PC** | Packets are built only for connected devices and the per-block pipeline was trimmed: the capture thread uses 29 % less CPU with three devices playing, 58 % less when idle |
+| **Fully offline** | The fonts ship with the page; it no longer asks any external font or image host for anything, so a LAN without internet shows everything |
+
+> The performance figures were measured on the development PC with a real loopback capture of the system sound (Python 3.12); other machines will differ.
+
+<p align="center"><img src="docs/images/v4.3-add-device.png" alt="v4.3.0 desktop client: the Add a device sheet over the control panel, with the QR code, the pairing code and the LAN addresses" width="100%"></p>
+<p align="center">Desktop client: <em>Add a device</em>, scan with the phone, done</p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/v4.3-room.png" alt="v4.3.0 control panel: the isometric room view; on the right the master volume, shared buffer, adaptive buffer and auto calibration"></td>
+<td width="50%"><img src="docs/images/v4.3-channels.png" alt="v4.3.0 control panel: volume, offset, mute and test for each of the six channels; a notice says the PC is only playing stereo"></td>
+</tr>
+<tr>
+<td align="center">The room view, with master volume, buffer and auto calibration</td>
+<td align="center">Volume, offset, mute and test per channel; plain stereo from the PC is reported as such</td>
+</tr>
+</table>
+
+<p align="center">The screenshots show the Chinese interface; <strong>EN</strong> in the top bar switches to English.</p>
+
+### Get started with v4.3.0
+
+1. Download **`StereoBridge-Desktop-v4.3.0-windows-x64-setup.exe`** from [Releases](../../releases/latest) and install it (per user, no administrator rights needed).
+2. Open **StereoBridge** from the Start menu. On the first run Windows Firewall asks: allow **Private networks** only.
+3. Click **Add a device** at the top right, scan the QR code with the phone's or tablet's camera, tap where the device stands on the room map and tap **Start playing**.
+4. Back in the control panel on the PC: drag devices to change their channels, set volumes and offsets, or run auto calibration.
+
+> The installer is unsigned; Windows SmartScreen may say "Windows protected your PC" - choose *More info → Run anyway*.
+>
+> Rather not install? Download `StereoBridge-v4.3.0-windows-x64.zip`, unzip it, double-click `Start.cmd` and open the control panel in the PC's browser, as described under [Quick start](#quick-start).
 
 ## What it does
 
@@ -93,6 +137,29 @@ The first run creates `.venv` and installs the dependencies. Common options:
 | `--lfe-mix` | Fold LFE into FL/FR while no subwoofer device is connected |
 | `--no-persist` | Do not read or write the local settings and pairing code files |
 
+### Option 3: the Windows desktop client (control panel)
+
+The PC side does not need a browser either: `client/` holds a desktop client (Tauri 2 + WebView2) that starts the audio service by itself and opens straight into the control panel; *Add a device* shows the QR code and the pairing code. Phones and tablets still join from their browser - nothing to install.
+
+From v4.3.0 the installer `StereoBridge-Desktop-v*-windows-x64-setup.exe` can be downloaded from [Releases](../../releases/latest); see [Get started](#get-started-with-v430) at the top.
+
+The installer carries the audio service, so the PC does not need Python. Building it yourself needs Python 3.11–3.13, Node 20+, pnpm and Rust:
+
+```powershell
+.\build-release.ps1 -Desktop     # the release zip, plus release\StereoBridge-Desktop-v<version>-windows-x64-setup.exe
+```
+
+The script builds and smoke-tests `StereoBridge.exe` first, then puts that file into the desktop client's installer as its audio service. Run the installer and open StereoBridge from the Start menu; it installs for the current user into `%LOCALAPPDATA%\StereoBridge` (no administrator rights needed), and the pairing code and settings are kept in that folder too (uninstalling leaves those two files). The installer is unsigned as well: handle the SmartScreen and firewall prompts as in option 1.
+
+To work on the client alone, build it by itself; the program and installer you get this way come without the audio service:
+
+```powershell
+pnpm --dir client install                      # needs Node 20+, pnpm and Rust
+pnpm --dir client desktop:build                # client\src-tauri\target\release\StereoBridge-Desktop.exe and an installer
+```
+
+The client looks for the audio service in this order: the `STEREOBRIDGE_SERVER` environment variable (path of a `StereoBridge.exe` or a `server.py`) → `StereoBridge.exe` or `stereobridge-server.exe` next to the client (the installer ships the latter) → `server.py` in the source checkout it lives in (run with `.venv`, `py -3`, or the interpreter named by `STEREOBRIDGE_PYTHON`). If a StereoBridge service already answers on port 8765, it simply connects to that one.
+
 ### Getting multi-channel audio out of Windows
 
 Run `--probe` to see how many channels the default playback device has. With only 2, configure it as Quadraphonic / 5.1 / 7.1 in *Sound settings → Configure speakers*, or use a multi-channel virtual sound card, and set the player's output to multi-channel too.
@@ -115,7 +182,8 @@ Windows default output ──WASAPI loopback──▶ channel routing (4/6/8 →
 server.py           audio capture, HTTP/WebSocket server, adaptive buffer, calibration, CLI
 surround.py         routing, packets, clock mapping, limiter/de-click, subwoofer low-pass, calibration maths (pure NumPy)
 qr.py               pure-Python QR encoder (scan to join, no extra dependency)
-web/index.html      device page + control panel (single file, inline CSS/JS, English/Chinese)
+client/             front-end source (React + TypeScript + Vite): device page, control panel, room view, English/Chinese; client/src-tauri is the Windows desktop client
+web/                the built front end (generated from client/ and committed; server.py sends it to browsers, no Node needed to run)
 tests/              unit tests and Playwright browser end-to-end tests
 docs/redesign/      PRFAQ, PRD, design, backend iteration notes (Chinese)
 build-release.ps1   builds the Windows release package
@@ -127,6 +195,15 @@ build-release.ps1   builds the Windows release package
 .\run-tests.ps1          # unit tests (installs pytest on first use)
 .\run-tests.ps1 -E2E     # plus the browser end-to-end test (needs playwright==1.58.0 and Chromium)
 .\build-release.ps1      # tests, then release\StereoBridge-v<version>-windows-x64.zip
+.\build-release.ps1 -Desktop   # the same, plus the desktop client's installer (see option 3)
+```
+
+Node (20+) and pnpm are only needed to change the front end:
+
+```powershell
+pnpm --dir client install    # front-end dependencies
+pnpm --dir client dev        # dev server (http://localhost:5173, proxied to a server.py running on port 8765)
+pnpm --dir client build      # type-check and regenerate web/; build after changing client/, then run the tests above
 ```
 
 ## Known limitations
@@ -138,6 +215,41 @@ build-release.ps1   builds the Windows release package
 - No Dolby Atmos: Windows loopback only exposes the already-rendered speaker channels, without object metadata.
 - The pairing code is a simple LAN pairing and the stream is not encrypted: do not use it on untrusted networks.
 
+## Earlier versions
+
+The latest version is **v4.3.0**, introduced at the top under [What's new](#whats-new-in-v430). The introductions of earlier versions are kept here; the full notes of every release are in [`docs/release-notes/`](docs/release-notes).
+
+### v4.2.0 · room view, front stereo, no distortion
+
+Cyberpunk interface and the isometric room view (device models by type, drag to change a channel, swap left/right, locate, test); front stereo FL+FR; the stable output mode on phones / tablets, an output buffer that grows on dropouts, an output limiter that never clips, *Speaker maximum* with a test sound; a high-priority capture thread on the PC; per-device diagnostics. [Full notes](docs/release-notes/v4.2.0.md)
+
+<p align="center"><img src="docs/images/3.png" alt="The control panel's room view: devices stand at their channels in an isometric living room, labelled with their names" width="100%"></p>
+<p align="center">Control panel: the room view (drag a device to change its channel)</p>
+
+<table>
+<tr>
+<td width="62%"><img src="docs/images/1.png" alt="Device page: picking this device's position on the room map"></td>
+<td width="38%"><img src="docs/images/2.png" alt="The console on the PC: pairing code, QR code to join and the connection log"></td>
+</tr>
+<tr>
+<td align="center">Device page: pick the position on the room map → pairing code → start</td>
+<td align="center">On the PC: scan to join and the connection log</td>
+</tr>
+</table>
+
+### v4.1.0 · subwoofer (LFE) and English interface
+
+A subwoofer role (the real LFE channel plus optional bass management, 120 Hz Linkwitz-Riley low-pass, 80 Hz test tone); English / Chinese page (picked automatically, switchable by hand), bilingual server messages and console; the English launcher `Start.cmd` and `README-EN.txt` in the release package. [Full notes](docs/release-notes/v4.1.0.md)
+
+### v4.0.0 · real multi-channel surround
+
+Real 4 / 6 / 8 channels → FL / FR / SL / SR; rear stereo on one tablet (SL+SR); the control panel (levels, status, volume, mute, per-channel offset); shared buffer, adaptive buffer, auto calibration with the PC microphone; limiter and de-click; scan to join. [Full notes](docs/release-notes/v4.0.0.md)
+
+<p align="center"><img src="docs/images/ex.gif" alt="StereoBridge control panel: live levels, volume, offsets and status for every channel" width="100%"></p>
+<p align="center">The web control panel of the early versions</p>
+
+The older v0.x versions and the change list of every version are in the (Chinese) [user manual](README-中文.md).
+
 ## License
 
-[MIT](LICENSE) © 2026 pascal112711-max. Dependencies (aiohttp, NumPy, SoundCard, …) keep their own licences, which ship with the release package. Masthead images on the page come from [Lorem Picsum](https://picsum.photos) (Unsplash licence).
+[MIT](LICENSE) © 2026 pascal112711-max. Dependencies (aiohttp, NumPy, SoundCard, …) keep their own licences, which ship with the release package. Masthead images on the page of v4.2 and earlier come from [Lorem Picsum](https://picsum.photos) (Unsplash licence).

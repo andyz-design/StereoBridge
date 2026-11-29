@@ -1,0 +1,25 @@
+[package]
+name = "stereobridge-desktop"
+version = "4.3.0"
+description = "StereoBridge control console for Windows: starts the audio service and shows the React front end in WebView2"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

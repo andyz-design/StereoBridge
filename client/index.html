@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F5F5F7">
+<meta name="description" content="StereoBridge：把手机和平板变成 Windows 电脑的多声道环绕声扬声器 / Turn phones and tablets into surround speakers for a Windows PC.">
+<title>StereoBridge · 多设备环绕声</title>
+<!-- Light or dark before the first paint: the saved choice (sb.theme), else what the system uses. -->
+<script>(function(){try{var t=localStorage.getItem('sb.theme'),d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');}catch(e){}})();</script>
+</head>
+<body>
+<!-- Icon sprite: drawn on a 24 px grid, 1.75 px stroke, square caps (Aicher-style pictogram rules). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="gScreen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8FA8FF" stop-opacity=".6"/><stop offset="1" stop-color="#FF3FD0" stop-opacity=".55"/></linearGradient>
+    <filter id="isoBlur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+    <linearGradient id="isoFloor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#140E3A"/><stop offset=".55" stop-color="#0B0824"/><stop offset="1" stop-color="#22093A"/></linearGradient>
+    <linearGradient id="isoTv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1A0B44"/><stop offset=".6" stop-color="#4A0E5E"/><stop offset="1" stop-color="#FF2E9A" stop-opacity=".75"/></linearGradient>
+    <linearGradient id="isoGlow" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3DA5FF"/><stop offset=".55" stop-color="#8A4DFF"/><stop offset="1" stop-color="#FF2BD6"/></linearGradient>
+    <linearGradient id="isoWaveG" x1="0" x2="1"><stop offset="0" stop-color="#3DA5FF"/><stop offset=".5" stop-color="#FFE14D"/><stop offset="1" stop-color="#3DA5FF"/></linearGradient>
+    <linearGradient id="isoYou" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFE14D"/><stop offset=".5" stop-color="#FF8A3D"/><stop offset="1" stop-color="#FF2E9A"/></linearGradient>
+    <linearGradient id="sw" x1="0" x2="1"><stop offset="0" stop-color="#8FA8FF"/><stop offset=".33" stop-color="#FF3FD0"/><stop offset=".66" stop-color="#8B5CFF"/><stop offset="1" stop-color="#8FA8FF"/></linearGradient>
+  </defs>
+  <symbol id="d-phone" viewBox="0 0 48 48"><rect x="14" y="3.5" width="20" height="41" rx="4.5" fill="none"/><rect x="17" y="9" width="14" height="28" rx="1.5" fill="url(#gScreen)" stroke="none"/><path d="M21 6.3h6" fill="none"/><circle cx="24" cy="40.6" r="1.4" fill="none"/></symbol>
+  <symbol id="d-tablet" viewBox="0 0 48 48"><rect x="3.5" y="10" width="41" height="28" rx="4" fill="none"/><rect x="8.5" y="14" width="31" height="20" rx="1.5" fill="url(#gScreen)" stroke="none"/><path d="M6 20v8M42 20v8" fill="none"/></symbol>
+  <symbol id="d-laptop" viewBox="0 0 48 48"><rect x="8.5" y="8.5" width="31" height="22" rx="2.5" fill="none"/><rect x="11.5" y="11.5" width="25" height="16" rx="1" fill="url(#gScreen)" stroke="none"/><path d="M3.5 34.5h41l-3 5h-35z" fill="none"/></symbol>
+  <symbol id="d-bar" viewBox="0 0 48 48"><rect x="3.5" y="17.5" width="41" height="13" rx="6.5" fill="url(#gScreen)" fill-opacity=".55"/><circle cx="13" cy="24" r="3" fill="none"/><circle cx="24" cy="24" r="3" fill="none"/><circle cx="35" cy="24" r="3" fill="none"/></symbol>
+  <symbol id="d-sub" viewBox="0 0 48 48"><rect x="8.5" y="4.5" width="31" height="39" rx="3.5" fill="none"/><circle cx="24" cy="27" r="10.5" fill="url(#gScreen)" fill-opacity=".65"/><circle cx="24" cy="27" r="4" fill="none"/><circle cx="24" cy="11" r="2" fill="none"/></symbol>
+  <symbol id="i-logo" viewBox="0 0 24 24"><path d="M2.5 17.5c2.2-6.4 16.8-6.4 19 0" fill="none" stroke-width="2"/><path d="M6.5 17.5v-3.2M12 17.5v-5.6M17.5 17.5v-3.2" fill="none" stroke-width="2"/><path d="M2 20.5h20" fill="none" stroke-width="2"/></symbol>
+  <symbol id="plan" viewBox="0 0 48 48">
+    <rect x="3" y="3" width="42" height="42" rx="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/>
+    <path d="M24 12.5v-3" stroke="currentColor" stroke-width="1.5" opacity=".35"/>
+    <path d="M20.5 22.5l3.5-3.5 3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    <circle cx="24" cy="27.5" r="3.4" fill="currentColor"/>
+    <rect x="8" y="8" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-FL,transparent);stroke:var(--p-FL,currentColor)"/>
+    <rect x="20" y="6.5" width="8" height="6" rx="1.5" stroke-width="1.5" style="fill:var(--p-FC,transparent);stroke:var(--p-FC,currentColor)"/>
+    <rect x="32" y="8" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-FR,transparent);stroke:var(--p-FR,currentColor)"/>
+    <rect x="8" y="32" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-SL,transparent);stroke:var(--p-SL,currentColor)"/>
+    <rect x="32" y="32" width="8" height="8" rx="1.5" stroke-width="1.5" style="fill:var(--p-SR,transparent);stroke:var(--p-SR,currentColor)"/>
+    <rect x="19" y="35" width="10" height="6" rx="3" stroke-width="1.5" style="fill:var(--p-LFE,transparent);stroke:var(--p-LFE,currentColor)"/>
+  </symbol>
+  <symbol id="plan-ctl" viewBox="0 0 48 48">
+    <rect x="3" y="3" width="42" height="42" rx="7" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/>
+    <path d="M15 11v26M24 11v26M33 11v26" stroke="currentColor" stroke-width="1.5" opacity=".55"/>
+    <rect x="11" y="25" width="8" height="5" rx="1.5" fill="currentColor"/>
+    <rect x="20" y="15" width="8" height="5" rx="1.5" fill="currentColor"/>
+    <rect x="29" y="21" width="8" height="5" rx="1.5" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4" fill="none"/><path d="M12 12h9M18 12v3.5M21 12v2.5" fill="none"/></symbol>
+  <symbol id="i-tablet" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2" fill="none"/><path d="M5.5 9v6M18.5 9v6" fill="none"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h3M11 17h9" fill="none"/><rect x="14" y="5" width="4" height="4" fill="none"/><rect x="7" y="15" width="4" height="4" fill="none"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M2.5 12h4l2.5-6.5 4.5 13 3-8.5 1.5 2h3.5" fill="none"/></symbol>
+  <symbol id="i-speaker" viewBox="0 0 24 24"><rect x="5" y="2.5" width="14" height="19" rx="2" fill="none"/><circle cx="12" cy="14" r="3.6" fill="none"/><path d="M12 6.5v.6" fill="none"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.2" fill="none"/><path d="M10.5 18.5h3" fill="none"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4.5" y="5" width="15" height="10" rx="1.2" fill="none"/><path d="M2 18.5h20" fill="none"/></symbol>
+  <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5" fill="none"/><circle cx="12" cy="12" r="1.8" fill="none"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" fill="none"/></symbol>
+  <symbol id="i-sub" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" fill="none"/><circle cx="12" cy="12" r="5" fill="none"/><circle cx="12" cy="12" r="1.6" fill="none"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 12h3l2.5-6 4 12 3-9 2 3h3.5" fill="none"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3" fill="none"/><path d="M4.5 3.5v4h4" fill="none"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none"/></symbol>
+  <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h4l5-4.5v14l-5-4.5H4z" fill="none"/><path d="M16.5 9a4.2 4.2 0 0 1 0 6M19 6.5a7.8 7.8 0 0 1 0 11" fill="none"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 8h15l-3.5-3.5M21 16H6l3.5 3.5" fill="none"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" fill="none"/><rect x="14" y="3" width="7" height="7" fill="none"/><rect x="3" y="14" width="7" height="7" fill="none"/><path d="M14 14h3v3M21 14v7h-4M14 21v-1" fill="none"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none"/><path d="M12 11v5.5M12 7.6v.4" fill="none"/></symbol>
+</svg>
+<!-- Interface glyphs of the React front end: 24 px grid, round caps and joins. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="a-check" viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2L18.5 7.8" fill="none"/></symbol>
+  <symbol id="a-chevron" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none"/></symbol>
+  <symbol id="a-close" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17" fill="none"/></symbol>
+  <symbol id="a-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6" fill="none"/><path d="M12 3.2v2M12 18.8v2M3.2 12h2M18.8 12h2M5.8 5.8l1.4 1.4M16.8 16.8l1.4 1.4M18.2 5.8l-1.4 1.4M7.2 16.8l-1.4 1.4" fill="none"/></symbol>
+  <symbol id="a-moon" viewBox="0 0 24 24"><path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5a7.8 7.8 0 1 0 9.7 9.7z" fill="none"/></symbol>
+  <symbol id="a-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none"/><path d="M12 4a8 8 0 0 1 0 16z" stroke="none" fill="currentColor"/></symbol>
+  <symbol id="a-log" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3" fill="none"/><path d="M7.5 9.5l2.5 2.5-2.5 2.5M12.5 14.5h4" fill="none"/></symbol>
+  <symbol id="a-restart" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none"/><path d="M19.5 3.5v4h-4" fill="none"/></symbol>
+  <symbol id="a-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" fill="none"/></symbol>
+</svg>
+<div id="root"></div>
+<script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

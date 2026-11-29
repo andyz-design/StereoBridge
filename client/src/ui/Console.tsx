@@ -1,0 +1,206 @@
+// The control console: the room, the six channel strips, master volume, sync and tests, and the QR code
+// that lets a phone join.  Shown in a browser tab that chose "Control panel" and in the Windows client.
+import { srv, useTr } from '../i18n';
+import { fmtTrim, hasLfe, send, sendSet, setDelay } from '../engine/engine';
+import { OPTIONAL, ROLES, isPair, PAIRS, roleLabel, roleName, type Channel } from '../engine/roles';
+import { useApp, type CtlState, type DeviceInfo } from '../engine/store';
+import { RoomCard } from '../room/RoomCard';
+import { Icon, Range, Switch, useLive } from './controls';
+import { ConnectButton, SourceBanner, Tips, cls } from './shared';
+
+type Tr = (zh: string, en: string) => string;
+const ms = (v: number | null | undefined): string => v == null ? '—' : Math.round(v) + ' ms';
+function emptyStat(tr: Tr): string { return tr('往返 — · 余量 — · 卡顿 —', 'RTT — · buffer — · dropouts —'); }
+function devicesOf(ctl: CtlState | null, ch: Channel): DeviceInfo[] {
+  return ((ctl && ctl.devices) || []).filter(d => d.role === ch || (isPair(d.role) && PAIRS[d.role].includes(ch)));
+}
+
+/** One channel: who plays it, how loud, how late, and whether a signal for it exists at all. */
+function ChannelCard({ch}: {ch: Channel}) {
+  const tr = useTr();
+  const ctl = useApp(s => s.ctl), level = useApp(s => s.levels[ch]), bassRedirect = useApp(s => s.bassRedirect);
+  const s = ctl && ctl.settings;
+  const devs = devicesOf(ctl, ch);
+  const optional = OPTIONAL.includes(ch);
+  let dot = !ctl || optional ? '' : 'bad', text = tr('未连接', 'Not connected');
+  if(ctl){
+    if(ch === 'FC') text = tr('未连接（可选，没有它时中置混进前左/前右）', 'Not connected (optional; without it the centre is mixed into FL/FR)');
+    if(ch === 'LFE') text = tr('未连接（可选，接低音音箱的设备）', 'Not connected (optional; a device with a subwoofer)');
+    const rearBlind = ctl.source && !ctl.source.real_surround;
+    const multi = ctl.source && (ctl.source.layout === '5.1' || ctl.source.layout === '7.1');
+    if(devs.length){
+      const isPlaying = devs.some(d => d.code === 'playing' || d.state === '播放中');   // i18n-ok: protocol value of old pages
+      dot = isPlaying ? 'ok' : 'warn';
+      text = devs.map(d => (d.label || tr('设备', 'Device')) + (isPair(d.role) ? tr('（' + roleLabel(d.role) + '）', ' (' + roleLabel(d.role).toLowerCase() + ')') : '') + ' · ' + d.ip).join(tr('；', '; '));
+    }
+    if(rearBlind && (ch === 'SL' || ch === 'SR')){
+      if(dot === 'ok') dot = 'warn';
+      text += ' · ' + tr('无信号：电脑只输出立体声', 'no signal: the PC only outputs stereo');
+    }
+    if(ch === 'FC' && devs.length && ctl.source && !multi){
+      if(dot === 'ok') dot = 'warn';
+      text += tr(' · 无信号：输入里没有中置声道（需要 5.1/7.1）', ' · no signal: the input has no centre channel (needs 5.1/7.1)');
+    }
+    if(ch === 'LFE' && devs.length && ctl.source && !hasLfe(ctl.source) && !bassRedirect){
+      if(dot === 'ok') dot = 'warn';
+      text += tr(' · 无信号：输入里没有 LFE（需要 5.1/7.1，或开启低音管理）', ' · no signal: the input has no LFE (needs 5.1/7.1, or turn bass management on)');
+    }
+  }
+  const gain = Math.round((s && s.gain[ch] !== undefined ? s.gain[ch] : 1) * 100);
+  const trim = (s && s.trim[ch]) || 0;
+  const muted = !!(s && s.mute && s.mute[ch]);
+  const [volShown, volLive] = useLive(gain);
+  const [trimShown, trimLive] = useLive(trim);
+  const d = devs[0];
+  const lim = ctl && ctl.limit && ctl.limit[ch] >= 1 ? tr(` · 限幅 −${Math.round(ctl.limit[ch])} dB`, ` · limiter −${Math.round(ctl.limit[ch])} dB`) : '';
+  return (
+    <div className={cls('ch', !devs.length && 'absent')} data-ch={ch}>
+      <div className="ch-head"><b>{ch}</b><span>{roleName(ch)}</span><i className={'dot ' + dot} /></div>
+      <div className="ch-dev">{text}</div>
+      <div className="vu" aria-hidden="true"><i style={{transform: `scaleX(${Math.min(1, Math.sqrt(level))})`}} /></div>
+      <div className="row"><label>{tr('音量', 'Volume')}</label><output>{volShown + '%'}</output></div>
+      <Range min={0} max={150} step={1} value={gain} dataK="vol" ariaLabel={tr(roleName(ch) + '音量', roleName(ch) + ' volume')}
+             onInput={(v) => { volLive(v); sendSet({gain: {[ch]: v / 100}}); }} />
+      <div className="row"><label>{tr('补偿', 'Offset')}</label><output>{fmtTrim(trimShown)}</output></div>
+      <Range min={-300} max={300} step={1} value={trim} bipolar dataK="trim" ariaLabel={tr(roleName(ch) + '延迟补偿', roleName(ch) + ' delay offset')}
+             onInput={(v) => { trimLive(v); sendSet({trim: {[ch]: v}}); }} />
+      {ch === 'LFE' && (
+        <>
+          <label className="sw-row"><span className="bass-label">{tr('低音管理', 'Bass management')}</span>
+            <Switch dataK="bass" checked={bassRedirect} remote onChange={(v) => send({type: 'set', bass: v})} /></label>
+          <p className="hint bass-hint">{tr('开启时，各声道 120 Hz 以下的低音也送到低音炮（AV 功放的标准做法），普通立体声也有低音；关闭时只播放 5.1 / 7.1 里的 LFE 声道。',
+                                           'When on, the bass below 120 Hz of every channel also goes to the subwoofer (what an AV receiver does), so plain stereo has bass too; when off, it only plays the LFE channel of 5.1 / 7.1.')}</p>
+        </>
+      )}
+      <div className="ch-btns">
+        <button type="button" className={cls('btn', muted && 'warn-on')} data-act="mute" aria-pressed={muted}
+                onClick={() => send({type: 'set', mute: {[ch]: !muted}})}>{muted ? tr('已静音', 'Muted') : tr('静音', 'Mute')}</button>
+        <button type="button" className="btn" data-act="test" onClick={() => send({type: 'test', role: ch})}>{tr('测试', 'Test')}</button>
+      </div>
+      <div className="ch-stat">{d
+        ? tr(`往返 ${ms(d.rtt)} · 余量 ${ms(d.ahead)} · 输出 ${ms(d.latency)} · 卡顿 ${d.glitches}${lim}`,
+             `RTT ${ms(d.rtt)} · buffer ${ms(d.ahead)} · output ${ms(d.latency)} · dropouts ${d.glitches}${lim}`)
+        : emptyStat(tr)}</div>
+    </div>
+  );
+}
+
+function MasterCard() {
+  const tr = useTr();
+  const s = useApp(st => st.ctl && st.ctl.settings);
+  const master = Math.round((s && typeof s.master === 'number' ? s.master : 1) * 100);
+  const allMuted = !!(s && s.master_mute);
+  const [shown, live] = useLive(master);
+  return (
+    <div className="card ctl-shared ctl-master">
+      <div className="card-head"><h2>{tr('总音量', 'Master volume')}</h2><span className="aux">{tr('同时控制所有声道', 'all channels')}</span></div>
+      <div className="big-row">
+        <output id="ctlMasterOut" className="big-value" htmlFor="ctlMasterVol">{shown + '%'}</output>
+        <button type="button" className={cls('btn', allMuted && 'warn-on')} id="ctlMasterMute" aria-pressed={allMuted}
+                onClick={() => send({type: 'set', master_mute: !allMuted})}>{allMuted ? tr('已全部静音（点击恢复）', 'All muted (click to restore)') : tr('全部静音', 'Mute all')}</button>
+      </div>
+      <Range id="ctlMasterVol" min={0} max={150} step={1} value={master} ariaLabel={tr('总音量', 'Master volume')}
+             onInput={(v) => { live(v); sendSet({master: v / 100}); }} />
+      <p className="hint">{tr('总音量会按比例同时调整所有声道，各声道之间调好的音量差别不变。每个声道的音量条仍可单独微调。',
+                              'The master volume scales every channel together, so the balance you set between them stays the same. Each channel\'s own slider still fine-tunes it.')}</p>
+    </div>
+  );
+}
+
+function SyncCard() {
+  const tr = useTr();
+  const delayMs = useApp(s => s.delayMs), autoBuf = useApp(s => s.autoBuf);
+  const auto = useApp(s => s.ctl && s.ctl.auto), cal = useApp(s => s.ctl && s.ctl.calibration);
+  let calMsg = srv(cal, 'message');
+  if(cal && cal.status === 'done' && cal.detail && cal.detail.offsets_ms){
+    calMsg += tr(' 实测相对偏差：', ' Measured relative offsets: ') +
+      Object.entries(cal.detail.offsets_ms).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v} ms`).join(tr('，', ', ')) + tr('。', '.');
+  }
+  const busy = !!cal && cal.status === 'running';
+  return (
+    <div className="card ctl-shared">
+      <div className="card-head"><h2>{tr('同步与测试', 'Sync and test')}</h2></div>
+      <div className="row"><label htmlFor="ctlDelay">{tr('共享播放缓冲', 'Shared playback buffer')}</label><output id="ctlDelayValue" htmlFor="ctlDelay">{delayMs + ' ms'}</output></div>
+      <Range id="ctlDelay" min={220} max={1200} step={10} value={delayMs} onInput={(v) => setDelay(v, false)} />
+      <label className="sw-row">
+        <span className="sw-text">{tr('自动缓冲', 'Automatic buffer')}
+          <span className="sw-state">{tr('持续卡顿时自动加大；网络稳定 1 分钟后平滑降回你设定的值', 'Raised on repeated dropouts; glides back to your value after a stable minute')}</span></span>
+        <Switch id="ctlAuto" checked={autoBuf} remote onChange={(v) => send({type: 'set', auto: v})} />
+      </label>
+      <p id="autoNote" className="status-line" role="status">{auto ? srv(auto, 'note') : ''}</p>
+      <div className="sep" />
+      <div className="btns">
+        <button type="button" className="btn" id="ctlTestAll" onClick={() => send({type: 'test', role: 'ALL'})}><Icon id="i-wave" />{tr('依次测试所有声道', 'Test every channel in turn')}</button>
+        <button type="button" className={cls('btn', busy && 'busy')} id="ctlCal" disabled={busy} onClick={() => send({type: 'calibrate'})}><Icon id="i-mic" />{tr('自动校准（电脑麦克风）', 'Auto calibrate (PC microphone)')}</button>
+        <button type="button" className="btn" id="ctlReset" onClick={() => send({type: 'reset'})}><Icon id="i-reset" />{tr('音量与补偿归零', 'Reset volume and compensation')}</button>
+      </div>
+      <p id="calMsg" className="status-line" role="status" aria-live="polite">{calMsg}</p>
+      <p className="hint">{tr('自动校准：把电脑放在听音位置，程序会让每个声道依次发出“滴”声，用电脑麦克风测出各设备的实际延迟差并自动补偿。测试声顺序为 前左 → 前右 → 后右 → 后左（连接了前中 / 低音炮时也包括它们，低音炮的测试音是 80 Hz 低音）。',
+                              'Auto calibrate: put the PC at the listening position. Each channel beeps in turn, the PC microphone measures how late each device really is and compensates. The order is front left → front right → rear right → rear left (plus centre / subwoofer when connected; the subwoofer test is an 80 Hz bass tone).')}</p>
+    </div>
+  );
+}
+
+// "Scan to join": QR codes come from the service (it knows the PC's LAN addresses and the PIN; only an
+// authenticated panel receives them).  Drawn as SVG - no network needed.
+export function JoinCard() {
+  const tr = useTr();
+  const join = useApp(s => s.join), pin = useApp(s => s.pin);
+  if(!join.length) return <div id="joinCard" className="card join-card" hidden />;
+  const rows = Array.isArray(join[0].rows) ? join[0].rows : [];
+  const q = 4, size = rows.length + 2 * q;
+  let d = '';
+  rows.forEach((r, y) => { for(let x = 0; x < r.length; x++) if(r[x] === '1') d += `M${x + q} ${y + q}h1v1h-1z`; });
+  return (
+    <div id="joinCard" className="card join-card">
+      <div className="card-head"><h2>{tr('扫码加入', 'Scan to join')}</h2>{/^\d{6}$/.test(pin) && <span className="aux num">{tr('配对码 ', 'Pairing code ') + pin}</span>}</div>
+      <div className="join-body">
+        <svg id="joinQr" className="join-qr" role="img" viewBox={`0 0 ${size} ${size}`} aria-label={tr('加入链接的二维码（已包含配对码）', 'QR code of the join link (pairing code included)')}>
+          <rect width={size} height={size} fill="#fff" /><path d={d} fill="#111" />
+        </svg>
+        <p className="body">{tr('用手机相机扫描二维码，直接打开播放页面，配对码已自动填好，只需选角色并点开始。',
+                                'Scan the QR code with a phone camera: it opens the player page with the pairing code filled in - just pick a role and tap Start.')}</p>
+      </div>
+      <ul id="joinList" className="join-list">
+        {join.map((j, i) => <li key={i}>{(i === 0 ? tr('二维码地址：', 'QR code address: ') : tr('其他网卡：', 'Other adapters: ')) + j.url.split('#')[0]}</li>)}
+      </ul>
+    </div>
+  );
+}
+
+export function ConsoleHead({standalone}: {standalone: boolean}) {
+  const tr = useTr();
+  const status = useApp(s => s.status);
+  return (
+    <header className="console-head">
+      <div>
+        <h1 className="display">{tr('控制面板', 'Control panel')}</h1>
+        <p id="msg" className="sub" role="status" aria-live="polite">{status.hint}</p>
+      </div>
+      <div className="acts">
+        <span id="pill" className={'pill ' + status.cls}>{status.label}</span>
+        {standalone && <ConnectButton compact />}
+      </div>
+    </header>
+  );
+}
+
+export function Console() {
+  const tr = useTr();
+  return (
+    <section id="ctl" aria-label={tr('环绕声控制面板', 'Surround control panel')}>
+      <Tips />
+      <div className="console">
+        <div className="console-main">
+          <RoomCard />
+          <SourceBanner role="CONTROL" />
+          <div className="ctl-grid" id="ctlGrid">{ROLES.map(ch => <ChannelCard key={ch} ch={ch} />)}</div>
+        </div>
+        <div className="console-side">
+          <JoinCard />
+          <div className="console-pair"><MasterCard /><SyncCard /></div>
+        </div>
+      </div>
+    </section>
+  );
+}

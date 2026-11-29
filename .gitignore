@@ -3,6 +3,17 @@
 stereobridge-pin.txt
 stereobridge-settings.json
 *.json.tmp
+# secrets: environment files, private keys and code-signing certificates
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+# logs and crash dumps (the service's console output lists the devices and addresses on your network)
+*.log
+*.dmp
 # IDE project files (contain local paths)
 .idea/
 .vscode/
@@ -14,6 +25,13 @@ venv/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# --- front end / desktop client (client/): dependencies and Rust build output; web/ is the committed build ---
+node_modules/
+client/src-tauri/target/
+client/src-tauri/gen/
+# the audio service that build-release.ps1 -Desktop puts into the installer (a copy of dist/StereoBridge.exe)
+client/src-tauri/binaries/
 
 # --- build output (see build-release.ps1) ---
 build/
