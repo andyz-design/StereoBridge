@@ -7,7 +7,8 @@
 //!
 //! Where the service comes from, first match wins:
 //!   1. STEREOBRIDGE_SERVER       a StereoBridge.exe (release build) or a server.py
-//!   2. next to this program      StereoBridge.exe / stereobridge-server.exe (also in .\server\)
+//!   2. next to this program      StereoBridge.exe / stereobridge-server.exe (also in .\server\); the
+//!                                installer from `build-release.ps1 -Desktop` puts stereobridge-server.exe there
 //!   3. a source checkout         server.py in a folder above this program or the working directory,
 //!                                run with STEREOBRIDGE_PYTHON, its .venv, `py -3` or `python`
 //! A service that already answers on the port is used as it is (and left running on exit).
@@ -195,6 +196,15 @@ fn log_line(app: &AppHandle, shared: &Shared, line: String) {
     let _ = app.emit("server-log", line);
 }
 
+/// A line of the service's output as text.  server.py run from source prints UTF-8 (PYTHONUTF8, see
+/// start_server); a packaged StereoBridge.exe ignores the PYTHON* variables and prints in the system code page.
+fn decode(raw: &[u8]) -> String {
+    match std::str::from_utf8(raw) {
+        Ok(text) => text.to_string(),
+        Err(_) => from_code_page(raw).unwrap_or_else(|| String::from_utf8_lossy(raw).into_owned()),
+    }
+}
+
 fn pipe_lines(app: AppHandle, shared: Shared, stream: impl Read + Send + 'static) {
     thread::spawn(move || {
         let mut reader = BufReader::new(stream);
@@ -203,7 +213,7 @@ fn pipe_lines(app: AppHandle, shared: Shared, stream: impl Read + Send + 'static
             raw.clear();
             match reader.read_until(b'\n', &mut raw) {
                 Ok(0) | Err(_) => break,
-                Ok(_) => log_line(&app, &shared, String::from_utf8_lossy(&raw).trim_end().to_string()),
+                Ok(_) => log_line(&app, &shared, decode(&raw).trim_end().to_string()),
             }
         }
     });
@@ -390,6 +400,21 @@ impl NoWindow for Command {
         }
         self
     }
+}
+
+/// Text in the system ("ANSI") code page, GBK on a Chinese Windows.
+#[cfg(windows)]
+fn from_code_page(raw: &[u8]) -> Option<String> {
+    use windows_sys::Win32::Globalization::{MultiByteToWideChar, CP_ACP};
+    let len = i32::try_from(raw.len()).ok()?;
+    let mut wide = vec![0u16; raw.len()]; // a code page never needs more UTF-16 units than it has bytes
+    let n = unsafe { MultiByteToWideChar(CP_ACP, 0, raw.as_ptr(), len, wide.as_mut_ptr(), len) };
+    (n > 0).then(|| String::from_utf16_lossy(&wide[..n as usize]))
+}
+
+#[cfg(not(windows))]
+fn from_code_page(_raw: &[u8]) -> Option<String> {
+    None
 }
 
 /// A job object that ends its processes when this program does, however it ends (a crash included),

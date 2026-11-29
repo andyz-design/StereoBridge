@@ -19,6 +19,8 @@ __pycache__/
 node_modules/
 client/src-tauri/target/
 client/src-tauri/gen/
+# the audio service that build-release.ps1 -Desktop puts into the installer (a copy of dist/StereoBridge.exe)
+client/src-tauri/binaries/
 
 # --- build output (see build-release.ps1) ---
 build/

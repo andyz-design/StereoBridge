@@ -97,12 +97,22 @@ The first run creates `.venv` and installs the dependencies. Common options:
 
 The PC side does not need a browser either: `client/` holds a desktop client (Tauri 2 + WebView2) that starts the audio service by itself and opens straight into the control panel; *Add a device* shows the QR code and the pairing code. Phones and tablets still join from their browser - nothing to install.
 
+The installer carries the audio service, so the PC does not need Python. Building it needs Python 3.11–3.13, Node 20+, pnpm and Rust:
+
+```powershell
+.\build-release.ps1 -Desktop     # the release zip, plus release\StereoBridge-Desktop-v<version>-windows-x64-setup.exe
+```
+
+The script builds and smoke-tests `StereoBridge.exe` first, then puts that file into the desktop client's installer as its audio service. Run the installer and open StereoBridge from the Start menu; it installs for the current user into `%LOCALAPPDATA%\StereoBridge` (no administrator rights needed), and the pairing code and settings are kept in that folder too (uninstalling leaves those two files). The installer is unsigned as well: handle the SmartScreen and firewall prompts as in option 1.
+
+To work on the client alone, build it by itself; the program and installer you get this way come without the audio service:
+
 ```powershell
 pnpm --dir client install                      # needs Node 20+, pnpm and Rust
 pnpm --dir client desktop:build                # client\src-tauri\target\release\StereoBridge-Desktop.exe and an installer
 ```
 
-The client looks for the audio service in this order: the `STEREOBRIDGE_SERVER` environment variable (path of a `StereoBridge.exe` or a `server.py`) → `StereoBridge.exe` next to the client → `server.py` in the source checkout it lives in (run with `.venv`, `py -3`, or the interpreter named by `STEREOBRIDGE_PYTHON`). If a StereoBridge service already answers on port 8765, it simply connects to that one.
+The client looks for the audio service in this order: the `STEREOBRIDGE_SERVER` environment variable (path of a `StereoBridge.exe` or a `server.py`) → `StereoBridge.exe` or `stereobridge-server.exe` next to the client (the installer ships the latter) → `server.py` in the source checkout it lives in (run with `.venv`, `py -3`, or the interpreter named by `STEREOBRIDGE_PYTHON`). If a StereoBridge service already answers on port 8765, it simply connects to that one.
 
 ### Getting multi-channel audio out of Windows
 
@@ -139,6 +149,7 @@ build-release.ps1   builds the Windows release package
 .\run-tests.ps1          # unit tests (installs pytest on first use)
 .\run-tests.ps1 -E2E     # plus the browser end-to-end test (needs playwright==1.58.0 and Chromium)
 .\build-release.ps1      # tests, then release\StereoBridge-v<version>-windows-x64.zip
+.\build-release.ps1 -Desktop   # the same, plus the desktop client's installer (see option 3)
 ```
 
 Node (20+) and pnpm are only needed to change the front end:
