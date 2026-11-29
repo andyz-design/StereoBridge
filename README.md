@@ -4,20 +4,62 @@
 
 **把闲置的手机和平板，变成 Windows 电脑的多声道环绕声音箱。**
 
+**中文** · [English](README.en.md) · [下载 v4.3.0](../../releases/latest) · [快速上手](#v430-快速上手) · [详细使用手册](README-中文.md)
+
+<img src="docs/images/v4.3-demo.gif" alt="StereoBridge v4.3.0 桌面客户端演示：拖动总音量，浏览房间布局和六个声道的调节卡片" width="100%">
+
 *Turn the phones and tablets you already own into a real 4.0 / 5.1 surround system for your Windows PC — over Wi-Fi, in the browser, no app to install.*
 
-**中文** · [English](README.en.md)
-
+![Version](https://img.shields.io/badge/version-v4.3.0-3b82f6)
 [![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-2b2f36)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-2b2f36)
 ![Clients](https://img.shields.io/badge/clients-iPhone%20%C2%B7%20Android%20%C2%B7%20iPad%20%C2%B7%20%E5%B9%B3%E6%9D%BF-2b2f36)
 
-[下载最新版](../../releases/latest) · [快速开始](#快速开始) · [详细使用手册](README-中文.md) · [设计与技术文档](docs/redesign) · [English](README.en.md)
-
-<img src="docs/images/ex.gif" alt="StereoBridge 控制面板演示：五个声道的电平、音量、补偿与状态实时变化" width="100%">
+[新版亮点](#v430-新版亮点) · [它能做什么](#它能做什么) · [特性](#特性) · [快速开始](#快速开始) · [历史版本](#历史版本) · [设计与技术文档](docs/redesign)
 
 </div>
+
+## v4.3.0 新版亮点
+
+**当前最新版本。** 界面整个重做了一遍，电脑端多了一个打开就能用的桌面客户端，发声的节拍更准，也更省电脑资源。手机和平板的用法没有变：扫码、选位置、开始播放。以前各版本的介绍保留在页面下方的[历史版本](#历史版本)。
+
+| | |
+|---|---|
+| **Windows 桌面客户端** | 从开始菜单打开就是控制面板：自动启动音频服务，不用再开黑色的命令行窗口。安装包自带音频服务，电脑上不需要安装 Python |
+| **添加设备更直接** | 点右上角「添加设备」弹出二维码和配对码，手机相机一扫就打开播放页面，配对码自动填好 |
+| **全新界面** | 整个页面重写：排版更清爽，浅色 / 深色外观跟随系统，顶栏一键切换；宽屏是“房间布局 + 调节栏”的双栏控制台，手机上状态和主要操作固定在屏幕底部 |
+| **房间布局原样保留** | 等距 3D 客厅还是原来的样子：设备自动出现在各自的位置，拖动即可换声道，点一下可以交换左右、定位、测试 |
+| **节拍更准** | 电脑端的 20 ms 发包和对时改用高精度时钟，发包间隔偏差的中位数从 4.4 ms 降到 0.5 ms |
+| **更省电脑** | 只为已连接的设备打包，并精简了每个音频块的处理：三台设备播放时采集线程的 CPU 占用少 29%，空闲时少 58% |
+| **完全离线** | 字体随页面一起打包，页面不再访问任何外部字体或图片服务，只有局域网也能完整显示 |
+
+> 性能数字是在开发机上用真实的系统声音回环捕获测得的（Python 3.12），不同电脑会有差别。
+
+<p align="center"><img src="docs/images/v4.3-add-device.png" alt="v4.3.0 桌面客户端：控制面板上弹出「添加设备」，显示二维码、配对码和局域网地址" width="100%"></p>
+<p align="center">桌面客户端：点「添加设备」，手机扫码就能加入</p>
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/v4.3-room.png" alt="v4.3.0 控制面板：等距 3D 房间布局，右侧是总音量、共享播放缓冲、自动缓冲与自动校准"></td>
+<td width="50%"><img src="docs/images/v4.3-channels.png" alt="v4.3.0 控制面板：六个声道各自的音量、补偿、静音与测试，上方提示电脑当前只输出立体声"></td>
+</tr>
+<tr>
+<td align="center">房间布局，以及总音量、缓冲和自动校准</td>
+<td align="center">六个声道各自的音量、补偿、静音与测试；电脑只输出立体声时如实提示</td>
+</tr>
+</table>
+
+### v4.3.0 快速上手
+
+1. 到 [Releases](../../releases/latest) 下载 **`StereoBridge-Desktop-v4.3.0-windows-x64-setup.exe`** 并安装（装在当前用户下，不需要管理员权限）。
+2. 从开始菜单打开 **StereoBridge**。第一次运行时 Windows 防火墙会询问，请只在**专用网络**中允许。
+3. 点右上角「**添加设备**」，用手机或平板的相机扫二维码，在房间图上点这台设备所在的位置，再点「开始接收并播放」。
+4. 回到电脑上的控制面板：拖动设备换声道，调节各声道的音量和补偿，或运行自动校准。
+
+> 安装包没有签名，Windows SmartScreen 可能提示“已保护你的电脑”，点「更多信息 → 仍要运行」即可。
+>
+> 不想安装？下载 `StereoBridge-v4.3.0-windows-x64.zip`，解压后双击 `启动.cmd`，再用电脑浏览器打开控制面板，步骤见下方的[快速开始](#快速开始)。
 
 ## 它能做什么
 
@@ -56,22 +98,6 @@ StereoBridge 捕获 Windows 正在播放的**真实多声道音频**（4.0 / 5.1
 | **诚实的信号提示** | 始终标注“PCM 声道型 4.0（不是 Dolby Atmos）”；没有后置 / 中置信号时如实显示 |
 | **中英双语** | 网页按浏览器语言自动切换，也可手动切换并记住；服务端提示、校准结果、控制台输出都有中英文 |
 | **局域网自用** | 6 位配对码 + 输错锁定；数据只在你的局域网内传输 |
-
-## 截图
-
-<p align="center"><img src="docs/images/3.png" alt="控制面板的房间布局：设备按声道摆在等距 3D 客厅里，引线标出设备名" width="100%"></p>
-<p align="center">控制面板：房间布局（拖动设备即可换声道）</p>
-
-<table>
-<tr>
-<td width="62%"><img src="docs/images/1.png" alt="设备页面：在房间图上选择这台设备的位置"></td>
-<td width="38%"><img src="docs/images/2.png" alt="电脑端控制台：配对码、扫码加入二维码与设备连接日志"></td>
-</tr>
-<tr>
-<td align="center">设备页面：在房间图上选位置 → 配对码 → 开始</td>
-<td align="center">电脑端：扫码加入与连接日志</td>
-</tr>
-</table>
 
 ## 快速开始
 
@@ -112,7 +138,9 @@ cd StereoBridge
 
 电脑这一端也可以不用浏览器：`client/` 里是一个桌面客户端（Tauri 2 + WebView2），打开后自动启动音频服务并直接显示控制面板，「添加设备」里有二维码和配对码。手机和平板仍然用浏览器扫码加入，不需要安装任何东西。
 
-安装包自带音频服务，电脑上不需要另外安装 Python。构建它需要 Python 3.11–3.13、Node 20+、pnpm 和 Rust：
+v4.3.0 起可以直接到 [Releases](../../releases/latest) 下载安装包 `StereoBridge-Desktop-v*-windows-x64-setup.exe`，用法见页首的[快速上手](#v430-快速上手)。
+
+安装包自带音频服务，电脑上不需要另外安装 Python。自己构建它需要 Python 3.11–3.13、Node 20+、pnpm 和 Rust：
 
 ```powershell
 .\build-release.ps1 -Desktop     # 发布版 zip，再加 release\StereoBridge-Desktop-v<版本>-windows-x64-setup.exe
@@ -185,6 +213,41 @@ pnpm --dir client build      # 类型检查并重新生成 web/；改了 client/
 
 更多细节见 [使用手册](README-中文.md) 与 [后端迭代与移动端方案](docs/redesign/04-后端迭代与移动端方案.md)。
 
+## 历史版本
+
+当前最新版是 **v4.3.0**，介绍见页首的[新版亮点](#v430-新版亮点)。以前各版本的介绍保留在这里，每个版本的完整说明在 [`docs/release-notes/`](docs/release-notes)。
+
+### v4.2.0 · 房间布局、前置立体声、不破音
+
+赛博朋克界面与等距 3D 房间布局（设备按类型显示模型，拖动换声道，交换左右 / 定位 / 测试）；前置立体声 FL+FR；手机 / 平板稳定播放模式、输出缓冲自动加大、输出限幅永不削波、「喇叭最大音量」与试听；电脑端采集线程高优先级；设备诊断信息。[完整说明](docs/release-notes/v4.2.0.md)
+
+<p align="center"><img src="docs/images/3.png" alt="控制面板的房间布局：设备按声道摆在等距 3D 客厅里，引线标出设备名" width="100%"></p>
+<p align="center">控制面板：房间布局（拖动设备即可换声道）</p>
+
+<table>
+<tr>
+<td width="62%"><img src="docs/images/1.png" alt="设备页面：在房间图上选择这台设备的位置"></td>
+<td width="38%"><img src="docs/images/2.png" alt="电脑端控制台：配对码、扫码加入二维码与设备连接日志"></td>
+</tr>
+<tr>
+<td align="center">设备页面：在房间图上选位置 → 配对码 → 开始</td>
+<td align="center">电脑端：扫码加入与连接日志</td>
+</tr>
+</table>
+
+### v4.1.0 · 低音炮 LFE 与中英双语
+
+低音炮 LFE 角色（真实 LFE + 可选低音管理，120 Hz Linkwitz-Riley 低通，80 Hz 测试音）；网页中英双语（自动识别 + 手动切换），服务端消息与控制台双语；发布包附英文启动器 `Start.cmd` 与 `README-EN.txt`。[完整说明](docs/release-notes/v4.1.0.md)
+
+### v4.0.0 · 真实多声道环绕声
+
+真实 4/6/8 声道 → FL / FR / SL / SR；平板后置立体声（SL+SR）；控制面板（电平、状态、音量、静音、独立补偿）；共享缓冲、自动缓冲、麦克风自动校准；限幅与消咔哒；扫码加入。[完整说明](docs/release-notes/v4.0.0.md)
+
+<p align="center"><img src="docs/images/ex.gif" alt="StereoBridge 控制面板演示：五个声道的电平、音量、补偿与状态实时变化" width="100%"></p>
+<p align="center">早期版本的网页控制面板</p>
+
+更早的 v0.x 以及逐版本的更新记录见[使用手册](README-中文.md)的“版本”一节。
+
 ## 许可证
 
-[MIT](LICENSE) © 2026 pascal112711-max。依赖包（aiohttp、NumPy、SoundCard 等）遵守各自的许可证，发布包中附带其许可证文本。演示页面的背景图来自 [Lorem Picsum](https://picsum.photos)（Unsplash 许可）。
+[MIT](LICENSE) © 2026 pascal112711-max。依赖包（aiohttp、NumPy、SoundCard 等）遵守各自的许可证，发布包中附带其许可证文本。v4.2 及更早版本页面的背景图来自 [Lorem Picsum](https://picsum.photos)（Unsplash 许可）。
