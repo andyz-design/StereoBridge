@@ -7,7 +7,8 @@
 //!
 //! Where the service comes from, first match wins:
 //!   1. STEREOBRIDGE_SERVER       a StereoBridge.exe (release build) or a server.py
-//!   2. next to this program      StereoBridge.exe / stereobridge-server.exe (also in .\server\)
+//!   2. next to this program      StereoBridge.exe / stereobridge-server.exe (also in .\server\); the
+//!                                installer from `build-release.ps1 -Desktop` puts stereobridge-server.exe there
 //!   3. a source checkout         server.py in a folder above this program or the working directory,
 //!                                run with STEREOBRIDGE_PYTHON, its .venv, `py -3` or `python`
 //! A service that already answers on the port is used as it is (and left running on exit).

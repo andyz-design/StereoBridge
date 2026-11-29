@@ -112,12 +112,22 @@ cd StereoBridge
 
 电脑这一端也可以不用浏览器：`client/` 里是一个桌面客户端（Tauri 2 + WebView2），打开后自动启动音频服务并直接显示控制面板，「添加设备」里有二维码和配对码。手机和平板仍然用浏览器扫码加入，不需要安装任何东西。
 
+安装包自带音频服务，电脑上不需要另外安装 Python。构建它需要 Python 3.11–3.13、Node 20+、pnpm 和 Rust：
+
+```powershell
+.\build-release.ps1 -Desktop     # 发布版 zip，再加 release\StereoBridge-Desktop-v<版本>-windows-x64-setup.exe
+```
+
+脚本先构建并冒烟测试 `StereoBridge.exe`，再把这个文件作为音频服务打进桌面客户端的安装包。运行安装包后从开始菜单打开 StereoBridge 即可；它装在当前用户的 `%LOCALAPPDATA%\StereoBridge`（不需要管理员权限），配对码和设置也保存在这个文件夹里（卸载时不会删除这两个文件）。安装包同样没有签名，SmartScreen 和防火墙的提示按方式一处理。
+
+只改客户端本身时可以单独构建，这样得到的程序和安装包不带音频服务：
+
 ```powershell
 pnpm --dir client install                      # 需要 Node 20+、pnpm 和 Rust
 pnpm --dir client desktop:build                # 生成 client\src-tauri\target\release\StereoBridge-Desktop.exe 和安装包
 ```
 
-客户端按以下顺序寻找音频服务：环境变量 `STEREOBRIDGE_SERVER`（`StereoBridge.exe` 或 `server.py` 的路径）→ 与客户端同目录的 `StereoBridge.exe` → 所在源码目录里的 `server.py`（用 `.venv`、`py -3` 或 `STEREOBRIDGE_PYTHON` 指定的解释器运行）。如果 8765 端口上已经有一个 StereoBridge 服务在运行，就直接连接它。
+客户端按以下顺序寻找音频服务：环境变量 `STEREOBRIDGE_SERVER`（`StereoBridge.exe` 或 `server.py` 的路径）→ 与客户端同目录的 `StereoBridge.exe` 或 `stereobridge-server.exe`（安装包里带的就是后者）→ 所在源码目录里的 `server.py`（用 `.venv`、`py -3` 或 `STEREOBRIDGE_PYTHON` 指定的解释器运行）。如果 8765 端口上已经有一个 StereoBridge 服务在运行，就直接连接它。
 
 ### 让 Windows 输出多声道
 
@@ -154,6 +164,7 @@ build-release.ps1   构建 Windows 发布包
 .\run-tests.ps1          # 单元测试（首次自动安装 pytest）
 .\run-tests.ps1 -E2E     # 再加浏览器端到端测试（需要 playwright==1.58.0 与 Chromium）
 .\build-release.ps1      # 运行测试并构建 release\StereoBridge-v<版本>-windows-x64.zip
+.\build-release.ps1 -Desktop   # 同上，再构建桌面客户端的安装包（见方式三）
 ```
 
 只有修改前端时才需要 Node（20 以上）和 pnpm：
