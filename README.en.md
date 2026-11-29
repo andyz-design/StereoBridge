@@ -54,14 +54,13 @@
 
 ### Get started with v4.3.0
 
-1. Download **`StereoBridge-Desktop-v4.3.0-windows-x64-setup.exe`** from [Releases](../../releases/latest) and install it (per user, no administrator rights needed).
-2. Open **StereoBridge** from the Start menu. On the first run Windows Firewall asks: allow **Private networks** only.
-3. Click **Add a device** at the top right, scan the QR code with the phone's or tablet's camera, tap where the device stands on the room map and tap **Start playing**.
-4. Back in the control panel on the PC: drag devices to change their channels, set volumes and offsets, or run auto calibration.
+1. Download **`StereoBridge-v4.3.0-windows-x64.zip`** from [Releases](../../releases/latest), unzip it and double-click `Start.cmd` (English console) or `启动.cmd` (Chinese console). On the first run Windows Firewall asks: allow **Private networks** only.
+2. Scan the QR code in the window with the phone's or tablet's camera, tap where the device stands on the room map and tap **Start playing**.
+3. Open the address shown in the window in the PC's browser and choose **Control panel**: drag devices to change their channels, set volumes and offsets, or run auto calibration.
 
-> The installer is unsigned; Windows SmartScreen may say "Windows protected your PC" - choose *More info → Run anyway*.
+> The program is unsigned; Windows SmartScreen may say "Windows protected your PC" - choose *More info → Run anyway*.
 >
-> Rather not install? Download `StereoBridge-v4.3.0-windows-x64.zip`, unzip it, double-click `Start.cmd` and open the control panel in the PC's browser, as described under [Quick start](#quick-start).
+> The Windows desktop client (opens straight into the control panel, no console window) has **no installer in this release yet**; build it from source as described under [Option 3](#option-3-the-windows-desktop-client-control-panel) if you want it.
 
 ## What it does
 
@@ -141,9 +140,7 @@ The first run creates `.venv` and installs the dependencies. Common options:
 
 The PC side does not need a browser either: `client/` holds a desktop client (Tauri 2 + WebView2) that starts the audio service by itself and opens straight into the control panel; *Add a device* shows the QR code and the pairing code. Phones and tablets still join from their browser - nothing to install.
 
-From v4.3.0 the installer `StereoBridge-Desktop-v*-windows-x64-setup.exe` can be downloaded from [Releases](../../releases/latest); see [Get started](#get-started-with-v430) at the top.
-
-The installer carries the audio service, so the PC does not need Python. Building it yourself needs Python 3.11–3.13, Node 20+, pnpm and Rust:
+The desktop client's installer is not on [Releases](../../releases/latest) yet; build it yourself if you want it. The installer it produces carries the audio service, so the PC it is installed on does not need Python. Building it needs Python 3.11–3.13, Node 20+, pnpm and Rust:
 
 ```powershell
 .\build-release.ps1 -Desktop     # the release zip, plus release\StereoBridge-Desktop-v<version>-windows-x64-setup.exe

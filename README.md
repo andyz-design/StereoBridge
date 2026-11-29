@@ -52,14 +52,13 @@
 
 ### v4.3.0 快速上手
 
-1. 到 [Releases](../../releases/latest) 下载 **`StereoBridge-Desktop-v4.3.0-windows-x64-setup.exe`** 并安装（装在当前用户下，不需要管理员权限）。
-2. 从开始菜单打开 **StereoBridge**。第一次运行时 Windows 防火墙会询问，请只在**专用网络**中允许。
-3. 点右上角「**添加设备**」，用手机或平板的相机扫二维码，在房间图上点这台设备所在的位置，再点「开始接收并播放」。
-4. 回到电脑上的控制面板：拖动设备换声道，调节各声道的音量和补偿，或运行自动校准。
+1. 到 [Releases](../../releases/latest) 下载 **`StereoBridge-v4.3.0-windows-x64.zip`**，解压后双击 `启动.cmd`（中文控制台）或 `Start.cmd`（English console）。第一次运行时 Windows 防火墙会询问，请只在**专用网络**中允许。
+2. 用手机或平板的相机扫描窗口里的二维码，在房间图上点这台设备所在的位置，再点「开始接收并播放」。
+3. 电脑浏览器打开窗口里显示的地址，选择「控制面板」：拖动设备换声道，调节各声道的音量和补偿，或运行自动校准。
 
-> 安装包没有签名，Windows SmartScreen 可能提示“已保护你的电脑”，点「更多信息 → 仍要运行」即可。
+> 程序没有签名，Windows SmartScreen 可能提示“已保护你的电脑”，点「更多信息 → 仍要运行」即可。
 >
-> 不想安装？下载 `StereoBridge-v4.3.0-windows-x64.zip`，解压后双击 `启动.cmd`，再用电脑浏览器打开控制面板，步骤见下方的[快速开始](#快速开始)。
+> Windows 桌面客户端（打开就是控制面板，不需要黑色窗口）这一版**还没有提供安装包**，需要的话可以按下方「[方式三](#方式三windows-桌面客户端控制面板)」从源码构建。
 
 ## 它能做什么
 
@@ -138,9 +137,7 @@ cd StereoBridge
 
 电脑这一端也可以不用浏览器：`client/` 里是一个桌面客户端（Tauri 2 + WebView2），打开后自动启动音频服务并直接显示控制面板，「添加设备」里有二维码和配对码。手机和平板仍然用浏览器扫码加入，不需要安装任何东西。
 
-v4.3.0 起可以直接到 [Releases](../../releases/latest) 下载安装包 `StereoBridge-Desktop-v*-windows-x64-setup.exe`，用法见页首的[快速上手](#v430-快速上手)。
-
-安装包自带音频服务，电脑上不需要另外安装 Python。自己构建它需要 Python 3.11–3.13、Node 20+、pnpm 和 Rust：
+桌面客户端的安装包暂未在 [Releases](../../releases/latest) 提供，需要的话可以自己构建。构建出的安装包自带音频服务，安装它的电脑上不需要另外安装 Python；构建它需要 Python 3.11–3.13、Node 20+、pnpm 和 Rust：
 
 ```powershell
 .\build-release.ps1 -Desktop     # 发布版 zip，再加 release\StereoBridge-Desktop-v<版本>-windows-x64-setup.exe
