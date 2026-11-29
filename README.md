@@ -108,6 +108,17 @@ cd StereoBridge
 | `--no-persist` | 不读写本机设置和配对码文件 |
 | `--lang zh` / `--lang en` | 控制台语言（默认跟随 Windows 显示语言） |
 
+### 方式三：Windows 桌面客户端（控制面板）
+
+电脑这一端也可以不用浏览器：`client/` 里是一个桌面客户端（Tauri 2 + WebView2），打开后自动启动音频服务并直接显示控制面板，「添加设备」里有二维码和配对码。手机和平板仍然用浏览器扫码加入，不需要安装任何东西。
+
+```powershell
+pnpm --dir client install                      # 需要 Node 20+、pnpm 和 Rust
+pnpm --dir client desktop:build                # 生成 client\src-tauri\target\release\StereoBridge-Desktop.exe 和安装包
+```
+
+客户端按以下顺序寻找音频服务：环境变量 `STEREOBRIDGE_SERVER`（`StereoBridge.exe` 或 `server.py` 的路径）→ 与客户端同目录的 `StereoBridge.exe` → 所在源码目录里的 `server.py`（用 `.venv`、`py -3` 或 `STEREOBRIDGE_PYTHON` 指定的解释器运行）。如果 8765 端口上已经有一个 StereoBridge 服务在运行，就直接连接它。
+
 ### 让 Windows 输出多声道
 
 后置声道只来自 Windows 真正的多声道输出。运行 `--probe` 查看默认播放设备的声道数；如果只有 2 声道，在「声音设置 → 配置扬声器」中选择 4.0 / 5.1 / 7.1，或使用支持多声道的虚拟声卡，并把播放器的输出也设为多声道。详见 [使用手册](README-中文.md) 第一节。
@@ -130,7 +141,8 @@ Windows 默认播放设备 ──WASAPI 回环──▶ 声道路由 (4/6/8 → 
 server.py           音频捕获、HTTP/WebSocket 服务、自动缓冲、校准、命令行
 surround.py         声道路由、分包、时钟映射、限幅/消咔哒、校准算法（纯 NumPy，可单测）
 qr.py               纯 Python 二维码编码（扫码加入，无额外依赖）
-web/index.html      设备页面 + 控制面板（单文件，内联 CSS/JS）
+client/             前端源码（React + TypeScript + Vite）：设备页面、控制面板、房间布局；client/src-tauri 是 Windows 桌面客户端
+web/                前端的构建产物（由 client/ 生成并随仓库提交，server.py 直接发给浏览器，运行时不需要 Node）
 tests/              单元测试与 Playwright 浏览器端到端测试
 docs/redesign/      PRFAQ、PRD、设计方案、后端迭代与移动端方案
 build-release.ps1   构建 Windows 发布包
@@ -142,6 +154,14 @@ build-release.ps1   构建 Windows 发布包
 .\run-tests.ps1          # 单元测试（首次自动安装 pytest）
 .\run-tests.ps1 -E2E     # 再加浏览器端到端测试（需要 playwright==1.58.0 与 Chromium）
 .\build-release.ps1      # 运行测试并构建 release\StereoBridge-v<版本>-windows-x64.zip
+```
+
+只有修改前端时才需要 Node（20 以上）和 pnpm：
+
+```powershell
+pnpm --dir client install    # 安装前端依赖
+pnpm --dir client dev        # 开发服务器（http://localhost:5173，自动转发到本机 8765 端口上正在运行的 server.py）
+pnpm --dir client build      # 类型检查并重新生成 web/；改了 client/ 之后先构建，再跑上面的测试
 ```
 
 ## 已知限制

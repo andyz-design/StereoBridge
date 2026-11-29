@@ -1219,7 +1219,8 @@ class StereoBridge:
 
     # ------------------------------------------------------------------ http
     async def homepage(self, request: web.Request) -> web.FileResponse:
-        # no-store: after editing web/index.html a phone refresh always gets the new page.
+        # no-store: after rebuilding the page (client/ -> web/) a phone refresh always gets the new one.
+        # Its scripts, styles and fonts in /assets carry a content hash in their names.
         return web.FileResponse(WEB_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
     async def health(self, request: web.Request) -> web.Response:
@@ -1262,6 +1263,8 @@ class StereoBridge:
     def make_app(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/", self.homepage)
+        if (WEB_DIR / "assets").is_dir():
+            app.router.add_static("/assets", WEB_DIR / "assets")
         app.router.add_get("/health", self.health)
         app.router.add_get("/ws", self.handle_ws)
         app.on_startup.append(self.startup)
