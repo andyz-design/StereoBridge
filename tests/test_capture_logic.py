@@ -75,9 +75,13 @@ class Loop:
             self.packets.append(args[0])
 
 
+HEARD = frozenset(("FL", "FR", "SL", "SR", "REAR"))     # packets are only built for roles with a device
+
+
 def run_capture(monkeypatch, channels, run_for=0.3, **kw):
     b = srv.StereoBridge("123456", False, renderer=sr.ChannelBedRenderer(center_mix=False))
     b.loop = Loop()
+    b.listening = HEARD
     sc, mic = fake_soundcard(b, channels, **kw)
     monkeypatch.setitem(sys.modules, "soundcard", sc)
     timer = threading.Timer(run_for, b.stop_flag.set)
@@ -218,6 +222,7 @@ def test_stream_stays_steady_when_windows_goes_silent(monkeypatch):
 def test_test_tones_work_while_the_pc_is_silent(monkeypatch):
     b = srv.StereoBridge("123456", False)
     b.loop = Loop()
+    b.listening = HEARD
     sc, mic = fake_soundcard(b, 4, silent_after=2, silent_for=2.0)        # silent for the whole test
     monkeypatch.setitem(sys.modules, "soundcard", sc)
     timer = threading.Timer(0.8, b.stop_flag.set)

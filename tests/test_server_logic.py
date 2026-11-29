@@ -210,6 +210,71 @@ def test_settings_persist(tmp_path):
     assert srv.Settings(p).delay_ms == 450                       # corrupt file is ignored, not fatal
 
 
+# ----------------------------------------------------------------------------- only what somebody hears
+def test_only_the_packets_of_connected_roles_are_built():
+    async def go():
+        b = make()
+        b.set_source(4)
+        built = []
+        publish = b.publish
+        b.publish = lambda packets: (built.append(set(packets)), publish(packets))[1]
+        await push(b, const_block(4))                                 # nobody is connected
+        assert built == [] and b.frames_sent == 1                     # still counted (/health packets_captured)
+        assert b.frame_cursor == 960 and b.clock.ms_at(960) == pytest.approx(1020.0)
+        await connect(b, "10.0.11.1", "CONTROL")                      # a control panel is not a listener...
+        await push(b, const_block(4), 1020.0)
+        assert built == []
+        assert b.state_payload()["levels"]["SR"] == pytest.approx(0.4, abs=0.01)     # ...but its meters work
+        fl, _ = await connect(b, "10.0.11.2", "FL")
+        rear, _ = await connect(b, "10.0.11.3", "REAR")
+        await push(b, const_block(4), 1040.0)
+        assert built == [{"FL", "REAR"}]
+        assert decode(fl.audio()[-1])[0] == 1920 and len(decode(rear.audio()[-1])[2]) == 2 * 960
+        fr, _ = await connect(b, "10.0.11.4", "FR")                   # a newcomer is served from the next block
+        await push(b, const_block(4), 1060.0)
+        assert built[-1] == {"FL", "FR", "REAR"} and decode(fr.audio()[0])[0] == 2880
+        assert abs(int(decode(fr.audio()[0])[2][-1]) - int(0.2 * 32767)) <= 1
+        for rec in (fl, fr, rear):
+            rec.ws.feed_close()
+        await asyncio.sleep(0.05)
+        assert not b.clients and not b.listening
+        await push(b, const_block(4), 1080.0)
+        assert len(built) == 2 and b.frames_sent == 5                 # everybody left: nothing is packed again
+    run(go())
+
+
+def test_a_device_that_joined_after_a_block_was_packed_waits_for_the_next_one():
+    async def go():
+        b = make()
+        fl, _ = await connect(b, "10.0.12.1", "FL")
+        fr, _ = await connect(b, "10.0.12.2", "FR")
+        b.publish(sr.pack_roles(np.zeros((960, 6), dtype=np.float32), 0, 0.0, {"FL"}))   # packed before FR joined
+        await asyncio.sleep(0.05)
+        assert len(fl.audio()) == 1 and not fr.audio()
+    run(go())
+
+
+def test_meters_and_soft_clip_see_what_is_added_after_the_limiter():
+    """The limiter's measurement is reused for the level meters and the clip guard - but a test tone and a
+    smoothed seam change the block after the limiter has looked at it."""
+    async def go():
+        b = make()
+        b.set_source(4)
+        fl, _ = await connect(b, "10.0.13.1", "FL")
+        loud = np.full((960, 4), 0.88, dtype=np.float32)              # just below the limiter's ceiling
+        await push(b, loud)
+        b.add_injection(sr.ALL_INDEX["FL"], b.frame_cursor, np.full(960, 0.1, dtype=np.float32))
+        b.state_payload()                                             # read (and reset) the meters
+        await push(b, loud, 1020.0)                                   # 0.88 + 0.1 = 0.98: above the soft knee
+        pcm = decode(fl.audio()[-1])[2].astype(np.int32)
+        assert 0.95 * 32767 < pcm.max() < 0.975 * 32767               # rounded off by the soft clip (0.966)
+        levels = b.state_payload()["levels"]
+        assert 0.95 < levels["FL"] < 0.975 and levels["FR"] == pytest.approx(0.88, abs=0.001)
+        await asyncio.to_thread(b.push_samples, np.zeros((960, 4), dtype=np.float32), 1040.0, True)   # a seam
+        assert b.state_payload()["levels"]["FR"] > 0.5                # the fade-out of the seam is on the meter
+    run(go())
+
+
 # ----------------------------------------------------------------------------- audio clock
 def test_clock_sync_replies_use_the_audio_clock():
     async def go():

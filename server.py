@@ -415,6 +415,7 @@ class StereoBridge:
         self.levels = np.zeros(len(ALL_ROLES), dtype=np.float64)
         self.fc_active = False         # a dedicated front-centre device is connected
         self.lfe_active = False        # a subwoofer device is connected
+        self.listening: frozenset[str] = frozenset()     # roles with a device: only their packets are built
         self.sub_filter = sr.LowPass()  # 120 Hz Linkwitz-Riley low-pass for the subwoofer feed
         self.gain_vec = np.ones(len(ALL_ROLES), dtype=np.float32)
         self.refresh_gain_vec()
@@ -478,17 +479,21 @@ class StereoBridge:
         with self.inj_lock:
             self.injections.append(Injection(col, start, samples))
 
-    def mix_injections(self, four: np.ndarray, first_frame: int) -> None:
+    def mix_injections(self, four: np.ndarray, first_frame: int) -> bool:
+        """Returns True when something was mixed into the block."""
         end = first_frame + len(four)
         with self.inj_lock:
             if not self.injections:
-                return
+                return False
             self.injections = [i for i in self.injections if i.end > first_frame]
             active = list(self.injections)
+        mixed = False
         for inj in active:
             lo, hi = max(inj.start, first_frame), min(inj.end, end)
             if lo < hi:
                 four[lo - first_frame:hi - first_frame, inj.col] += inj.samples[lo - inj.start:hi - inj.start]
+                mixed = True
+        return mixed
 
     def push_samples(self, frames: np.ndarray, first_ms: float, gap: bool = False) -> None:
         """frames: (n, source_channels) float audio straight from Windows (or the demo generator).
@@ -501,25 +506,33 @@ class StereoBridge:
             return
         split = self.fc_active                  # a dedicated FC device plays the real centre channel
         sub_on = self.lfe_active                # a subwoofer device plays LFE (+ the mains' bass)
-        bed = self.renderer.render(frames, self.source, split, sub_on)       # FL FR SL SR
-        centre = self.renderer.center(frames) if split else np.zeros(n, dtype=np.float32)
-        if sub_on:
-            sub = self.sub_filter.process(self.renderer.sub(frames, self.settings.bass_redirect))
+        listening = self.listening
+        # Column-major: each channel is one contiguous run of memory, which is what every step below
+        # (gain, limiter, level meters, packing) walks along.
+        four = np.empty((n, len(ALL_ROLES)), dtype=np.float32, order="F")
+        four[:, :4] = self.renderer.render(frames, self.source, split, sub_on)       # FL FR SL SR
+        four[:, 4] = self.renderer.center(frames) if split else 0.0                  # + FC
+        if sub_on:                                                                   # + LFE
+            four[:, 5] = self.sub_filter.process(self.renderer.sub(frames, self.settings.bass_redirect))
         else:
-            sub = np.zeros(n, dtype=np.float32)
-        four = np.column_stack([bed, centre, sub]).astype(np.float32, copy=False)   # + FC + LFE
+            four[:, 5] = 0.0
         self.gain_ramp.process(four, self.gain_vec)          # volume / mute, ramped (no zipper clicks)
         self.limiter.process(four)                           # turn loud peaks down instead of clipping
         self.declicker.process(four, gap)                    # smooth pause/resume/drop boundaries
         first_frame = self.frame_cursor
-        self.mix_injections(four, first_frame)                                # tests + calibration clicks
-        sr.soft_clip(four)                                   # last safety net before int16
-        np.maximum(self.levels, np.abs(four).max(axis=0), out=self.levels)
-        packets = sr.pack_roles(four, first_frame, first_ms)
+        mixed = self.mix_injections(four, first_frame)       # tests + calibration clicks
+        # The limiter has just measured every channel: measure again only if the block changed after it.
+        peak = np.abs(four).max(axis=0) if (gap or mixed) else self.limiter.peak
+        if float(peak.max()) > sr.SOFT_KNEE:
+            sr.soft_clip(four)                               # last safety net before int16
+            peak = np.abs(four).max(axis=0)
+        np.maximum(self.levels, peak, out=self.levels)
+        self.frames_sent += 1
         self.clock.update(first_frame, first_ms)
         self.frame_cursor += n
-        assert self.loop is not None
-        self.loop.call_soon_threadsafe(self.publish, packets)
+        if listening:                                        # nobody connected: nothing to pack or to send
+            assert self.loop is not None
+            self.loop.call_soon_threadsafe(self.publish, sr.pack_roles(four, first_frame, first_ms, listening))
 
     def generator(self) -> None:
         """Real-time simulated STEREO audio: L = 440 Hz, R = 660 Hz (rear channels have no signal)."""
@@ -739,8 +752,10 @@ class StereoBridge:
     # ------------------------------------------------------------------ fan-out (asyncio thread)
     def publish(self, packets: dict[str, bytes]) -> None:
         """Runs on the asyncio thread. Never block the audio capture thread."""
-        self.frames_sent += 1
         for peer in tuple(self.clients):
+            pkt = packets.get(peer.role)
+            if pkt is None:                      # joined after this block was packed: starts with the next one
+                continue
             if peer.outgoing.full():
                 try:
                     peer.outgoing.get_nowait()   # drop oldest audio, not newest
@@ -748,7 +763,7 @@ class StereoBridge:
                 except asyncio.QueueEmpty:
                     pass
             try:
-                peer.outgoing.put_nowait(packets[peer.role])
+                peer.outgoing.put_nowait(pkt)
             except asyncio.QueueFull:
                 peer.dropped += 1
 
@@ -897,9 +912,11 @@ class StereoBridge:
         return peer
 
     def refresh_optional_roles(self) -> None:
-        """FC / LFE are only split out of the main channels while such a device is connected."""
-        self.fc_active = any(p.role == "FC" for p in self.clients)
-        lfe = any(p.role == "LFE" for p in self.clients)
+        """FC / LFE are only split out of the main channels while such a device is connected, and only
+        the packets that some device receives are built at all."""
+        self.listening = frozenset(p.role for p in self.clients)
+        self.fc_active = "FC" in self.listening
+        lfe = "LFE" in self.listening
         if lfe and not self.lfe_active:
             self.sub_filter.reset()                     # no stale filter tail from a previous session
         self.lfe_active = lfe
@@ -1162,7 +1179,9 @@ class StereoBridge:
                     # (current trim + real hardware latency), so compute_trims lands on the same answer
                     # every time instead of piling a new correction onto the old one.
                     expected[ch] = ms / 1000.0 + delay_ms / 1000.0
-            residuals, missing = sr.measure_residuals(mic, RATE, t0, expected)
+            # ~10 s of microphone audio is cross-correlated once per channel: not on the thread that
+            # sends every device its audio.
+            residuals, missing = await asyncio.to_thread(sr.measure_residuals, mic, RATE, t0, expected)
             if len(residuals) < 2:
                 found = "只听到 1 个声道" if residuals else "没有听到任何测试声"
                 found_en = "Only 1 channel was heard" if residuals else "No test sound was heard"
