@@ -14,14 +14,16 @@ import surround as sr
 
 
 class FakeRecorder:
-    """Behaves like WASAPI loopback: the sound card produces one block per 20 ms in real time and record()
-    blocks until the next one is complete; `silent_after`/`silent_for` make that take longer (nothing is
-    delivered), as Windows does when nothing is playing."""
+    """Behaves like WASAPI loopback: the sound card produces one 10 ms packet (480 frames) per 10 ms in real
+    time and record(numframes=None) blocks until the next one is complete; `silent_after`/`silent_for` make
+    that take longer (nothing is delivered), as Windows does when nothing is playing."""
+
+    PACKET = 480
 
     def __init__(self, bridge, channels, silent_after=None, silent_for=0.0):
         self.bridge, self.channels = bridge, channels
         self.silent_after, self.silent_for, self.n = silent_after, silent_for, 0
-        self.due = time.perf_counter()                            # when the next block is complete
+        self.due = time.perf_counter()                            # when the next packet is complete
 
     def __enter__(self):
         return self
@@ -29,17 +31,18 @@ class FakeRecorder:
     def __exit__(self, *a):
         return False
 
-    def record(self, numframes):
+    def record(self, numframes=None):
+        n = numframes or self.PACKET
         self.n += 1
         if self.silent_after is not None and self.n == self.silent_after:
             self.due += self.silent_for                           # Windows is silent: nothing arrives
         else:
-            self.due += 0.02
+            self.due += n / 48000
         self.bridge.stop_flag.wait(max(0.0, self.due - time.perf_counter()))
         if self.bridge.stop_flag.is_set():
             return None
         # channel i carries the constant 0.1 * (i + 1)
-        return np.tile(0.1 * (np.arange(len(self.channels)) + 1), (numframes, 1))
+        return np.tile(0.1 * (np.arange(len(self.channels)) + 1), (n, 1))
 
 
 class FakeMic:
@@ -259,20 +262,22 @@ def test_capture_error_is_reported_when_the_device_fails(monkeypatch):
     assert "device removed" in b.error
 
 
-def test_reader_rests_only_after_a_block_it_had_to_wait_for(monkeypatch):
-    """SoundCard's record() polls the sound card about once per millisecond.  After a block that had to be
-    waited for, the next one cannot be complete for another 10 ms, so the reader rests instead of polling;
-    while there is a backlog it must not rest at all."""
+def test_reader_rests_only_after_a_packet_it_had_to_wait_for(monkeypatch):
+    """SoundCard's record() polls the sound card about once per millisecond.  After a packet that had to be
+    waited for, the next one is a whole device period (10 ms) away, so the reader rests for half of it
+    instead of polling; while there is a backlog it must not rest at all."""
     class Counting(FakeRecorder):
+        deviceperiod = (0.01, 0.003)                              # SoundCard: (default, minimum) seconds
+
         def __init__(self, bridge, channels, wait):
             super().__init__(bridge, channels)
             self.wait = wait
 
-        def record(self, numframes):
+        def record(self, numframes=None):
             self.n += 1
             if self.wait:
-                self.bridge.stop_flag.wait(self.wait)             # the block completes 5 ms after being asked for
-            return None if self.bridge.stop_flag.is_set() else np.zeros((numframes, len(self.channels)))
+                self.bridge.stop_flag.wait(self.wait)             # the packet completes 5 ms after being asked for
+            return None if self.bridge.stop_flag.is_set() else np.zeros((480, len(self.channels)))
 
     calls = {}
     for wait in (0.005, 0.0):
@@ -287,7 +292,7 @@ def test_reader_rests_only_after_a_block_it_had_to_wait_for(monkeypatch):
         b.capture()
         timer.cancel()
         calls[wait] = recorder.n
-    assert 10 < calls[0.005] < 45, calls        # 5 ms wait + 8 ms rest per block; ~80 if it kept polling
+    assert 10 < calls[0.005] < 60, calls        # 5 ms wait + 5 ms rest per packet; ~80 if it kept polling
     assert calls[0.0] > 150, calls              # a backlog is drained at full speed
 
 

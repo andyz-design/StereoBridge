@@ -344,6 +344,8 @@ def test_auto_buffer_raises_only_after_repeated_glitches():
         b = make()
         a, _ = await connect(b, "10.0.7.1", "FL")
         c, _ = await connect(b, "10.0.7.2", "REAR")
+        for p in b.clients:
+            p.joined -= srv.JOIN_GRACE_S                                         # past their warm-up
         a.say(type="stats", rtt=3, ahead=300, glitches=0, state="播放中")
         await asyncio.sleep(0.02)
         assert not await b.auto_buffer_tick(time.monotonic())

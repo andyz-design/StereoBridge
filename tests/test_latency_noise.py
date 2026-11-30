@@ -1,0 +1,207 @@
+"""Capture timing, latency and the automatic buffer: the fixes for ticking ("滴滴滴") and devices drifting
+apart / the delay growing between sessions."""
+import asyncio
+import json
+import sys
+import threading
+import time
+
+import numpy as np
+
+import server as srv
+import surround as sr
+from test_capture_logic import HEARD, FakeRecorder, Loop, fake_soundcard, frame_stream
+from test_server_logic import connect, make, run
+
+RATE = sr.RATE
+
+
+# ----------------------------------------------------------------------------- elastic buffer
+def sine(start, n, f=997.0, amp=0.5):
+    i = np.arange(start, start + n, dtype=np.float64)
+    return amp * np.sin(2 * np.pi * f * i / RATE)
+
+
+def feed_with_drift(eb, ticks, drift, f=997.0, packet=480):
+    """A sound card `drift` faster than the pacer: 10 ms packets in, one 20 ms block out per tick.
+    Returns (outputs, the input position each output block started at, skips)."""
+    made, acc, outs, starts, skips = 0, 0.0, [], [], 0
+    for tick in range(ticks):
+        for _ in range(2):
+            acc += packet * (1 + drift)
+            k = int(acc) - made
+            s = sine(made, k, f)
+            eb.push(np.column_stack((s, -s)))
+            made += k
+        if tick < 2:
+            continue                                     # priming, like the pacer
+        start = made - eb.fill                           # absolute input index of the read position
+        got = eb.pull(960)
+        assert got is not None, f"underrun at tick {tick}"
+        out, skipped = got
+        skips += skipped
+        outs.append(out)
+        starts.append((start, eb.ratio))
+    return outs, starts, skips
+
+
+def test_elastic_buffer_absorbs_clock_drift_without_a_seam():
+    for drift in (3e-4, -3e-4):                          # far more than real sound cards (10-200 ppm)
+        eb = sr.ElasticBuffer(2, target=1440)
+        outs, starts, skips = feed_with_drift(eb, 2500, drift)    # 50 s
+        assert skips == 0
+        # every output sample is the input signal at the position it was read from: no holes, no jumps
+        worst = 0.0
+        for out, (start, ratio) in zip(outs[100:], starts[100:]):
+            ref = 0.5 * np.sin(2 * np.pi * 997.0 * (start + ratio * np.arange(960)) / RATE)
+            worst = max(worst, float(np.abs(out[:, 0] - ref).max()))
+            assert np.allclose(out[:, 1], -out[:, 0], atol=1e-6)
+        assert worst < 0.5 * 10 ** (-55 / 20), worst      # interpolation error below -55 dB (inaudible)
+        # the rate correction stays tiny and the fill (= latency) settles near the target
+        assert abs(eb.ratio - 1 - drift) < 1e-4
+        assert abs((eb.fill + 960) - eb.target) < 0.01 * RATE
+
+
+def test_elastic_buffer_copies_exactly_at_the_nominal_rate():
+    eb = sr.ElasticBuffer(1, target=960, gain=0.0)       # no correction: ratio stays exactly 1
+    x = np.random.default_rng(1).uniform(-1, 1, 9600).astype(np.float32)
+    eb.push(x[:1920])
+    outs, pos = [], 1920
+    for _ in range(7):
+        out, skipped = eb.pull(960)
+        outs.append(out[:, 0])
+        eb.push(x[pos:pos + 960])
+        pos += 960
+    assert np.array_equal(np.concatenate(outs), x[:7 * 960])
+
+
+def test_elastic_buffer_cuts_a_burst_back_once_and_fades_out_on_underrun():
+    eb = sr.ElasticBuffer(1, target=1440)
+    eb.push(np.full((1440 + 960 + eb.max_excess + 2000, 1), 0.25, np.float32))    # backlog after a stall
+    out, skipped = eb.pull(960)
+    assert skipped and abs(eb.fill - (1440 - 960)) < 2 and np.allclose(out, 0.25)
+    assert eb.pull(960) is None                          # not enough left: nothing consumed
+    left = eb.fill
+    tail = eb.flush(960)[:, 0]
+    assert abs(tail[0] - 0.25) < 1e-6 and tail[int(left) - 1] < 0.01 and not tail[int(left) + 1:].any()
+    assert np.abs(np.diff(tail)).max() < 0.01            # faded, not cut: no click
+    assert eb.fill == 0
+
+
+def test_elastic_buffer_is_cheap_enough_for_eight_channels():
+    eb = sr.ElasticBuffer(8, target=1440)
+    eb.push(np.zeros((1440, 8), np.float32))
+    t = time.perf_counter()
+    for _ in range(100):
+        eb.push(np.zeros((960, 8), np.float32))
+        assert eb.pull(960) is not None
+    assert (time.perf_counter() - t) / 100 < 0.004       # per 20 ms block, with plenty of room
+
+
+# ----------------------------------------------------------------------------- capture with jitter
+class JitteryRecorder(FakeRecorder):
+    """Every 7th packet arrives 30 ms late (a busy PC), the following ones catch up at once."""
+
+    def record(self, numframes=None):
+        n = numframes or self.PACKET
+        self.n += 1
+        self.due += n / 48000
+        late = 0.03 if self.n % 7 == 0 else 0.0
+        self.bridge.stop_flag.wait(max(0.0, self.due + late - time.perf_counter()))
+        if self.bridge.stop_flag.is_set():
+            return None
+        return np.tile(0.1 * (np.arange(len(self.channels)) + 1), (n, 1))
+
+
+def test_late_windows_packets_never_become_holes(monkeypatch):
+    """The old pacer turned every Windows block more than 12 ms late into 20 ms of silence (a tick on every
+    device) and piled the late blocks up as extra latency.  Now late packets are waited for."""
+    b = srv.StereoBridge("123456", False, renderer=sr.ChannelBedRenderer(center_mix=False))
+    b.loop = Loop()
+    b.listening = HEARD
+    sc, mic = fake_soundcard(b, 4)
+    mic.recorder = lambda samplerate, channels, blocksize: JitteryRecorder(b, channels)
+    monkeypatch.setitem(sys.modules, "soundcard", sc)
+    timer = threading.Timer(1.5, b.stop_flag.set)
+    timer.start()
+    b.capture()
+    timer.cancel()
+    stream = frame_stream(b)
+    assert len(stream) > 50
+    want = int(0.1 * 32767)
+    for first, _, pcm in stream[1:]:                     # (the very first block fades in)
+        assert np.abs(pcm.astype(int) - want).max() <= 1, "a hole or click in the stream"
+    for (f0, _, d0), (f1, _, _) in zip(stream, stream[1:]):
+        assert f1 == f0 + len(d0)
+
+
+# ----------------------------------------------------------------------------- one timeline across reopen
+def test_reopened_capture_continues_the_devices_timeline():
+    b = srv.StereoBridge("123456", True)
+    b.loop = Loop()
+    b.listening = HEARD
+    b.set_source(2)
+    b.idle_stream(0.1)                                   # a first stretch of stream
+    t_end, f_end = b.timeline_end, b.frame_cursor
+    time.sleep(0.25)                                     # the capture is being reopened
+    start = b.timeline_start()
+    # frame index advanced with the clock: the devices see a gap, not a jump of time against frames
+    assert abs((b.frame_cursor - f_end) - (start - t_end) * RATE) <= 1
+    b.idle_stream(0.06)
+    stream = frame_stream(b)
+    for (f0, t0, _), (f1, t1, _) in zip(stream, stream[1:]):
+        assert abs((t1 - t0) - (f1 - f0) * 1000 / RATE) < 0.05      # one straight line (ms per frame)
+
+
+def test_default_device_change_keeps_devices_fed_with_silence(monkeypatch):
+    b = srv.StereoBridge("123456", False)
+    b.loop = Loop()
+    b.listening = HEARD
+    calls = []
+
+    def capture():
+        calls.append(time.perf_counter())
+        b.error = None                                   # returned because the default device changed
+        if len(calls) == 2:
+            b.stop_flag.set()
+
+    b.capture = capture
+    b.set_source(2)
+    b.capture_forever()
+    assert len(calls) == 2 and calls[1] - calls[0] < 1.0         # reopened quickly (was 2 s of nothing)
+    assert len(b.loop.packets) >= 10                     # devices kept getting (silent) blocks meanwhile
+
+
+# ----------------------------------------------------------------------------- automatic buffer
+def test_raised_buffer_starts_again_from_the_users_value(tmp_path):
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps({"version": srv.SETTINGS_VERSION, "delay_ms": 650, "delay_base_ms": 300,
+                             "auto_buffer": True}), "utf-8")
+    assert srv.StereoBridge("123456", True, settings_path=p).settings.delay_ms == 300
+    p.write_text(json.dumps({"version": srv.SETTINGS_VERSION, "delay_ms": 650, "delay_base_ms": 300,
+                             "auto_buffer": False}), "utf-8")
+    assert srv.StereoBridge("123456", True, settings_path=p).settings.delay_ms == 650   # manual mode: as saved
+
+
+def test_warm_up_and_stream_interruptions_do_not_raise_the_buffer():
+    async def go():
+        b = make()
+        a, _ = await connect(b, "10.0.9.1", "FL")
+        a.say(type="stats", rtt=3, ahead=300, glitches=0, state="x")
+        await asyncio.sleep(0.02)
+        a.say(type="stats", rtt=3, ahead=300, glitches=10, state="x")       # still warming up
+        await asyncio.sleep(0.02)
+        assert not b.glitch_events and not await b.auto_buffer_tick(time.monotonic())
+        next(iter(b.clients)).joined -= srv.JOIN_GRACE_S
+        b.stream_down = True                                                 # PC capture being reopened
+        a.say(type="stats", rtt=3, ahead=300, glitches=20, state="x")
+        await asyncio.sleep(0.02)
+        b.stream_down, b.glitch_quiet_until = False, time.monotonic() + 5    # ...and just back
+        a.say(type="stats", rtt=3, ahead=300, glitches=30, state="x")
+        await asyncio.sleep(0.02)
+        assert not b.glitch_events and b.settings.delay_ms == 450
+        b.glitch_quiet_until = 0.0                                           # real network trouble counts
+        a.say(type="stats", rtt=3, ahead=300, glitches=35, state="x")
+        await asyncio.sleep(0.02)
+        assert await b.auto_buffer_tick(time.monotonic()) and b.settings.delay_ms == 500
+    run(go())

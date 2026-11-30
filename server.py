@@ -187,11 +187,13 @@ QUEUE_PACKETS = 50
 # fewer wake-ups on the phone).  The web page already accepts any whole number of frames per packet.
 MAX_COALESCE = 10
 
-# Automatic buffer: raise after repeated underruns (unchanged), and - new - glide back down towards
-# the value the user chose once every device has played without a glitch for STABLE_S seconds.
-STABLE_S = 60.0
+# Automatic buffer: raise after repeated underruns, and glide back down towards the value the user chose
+# once every device has played without a glitch for STABLE_S seconds.  Each 50 ms step takes the devices
+# ~25 s to glide through (0.2 % speed), so LOWER_GAP_S is just above that.  (It used to take 60 s + 45 s per
+# step: after a few raises the buffer - and the latency - practically never came back down.)
+STABLE_S = 30.0
 LOWER_STEP_MS = 50
-LOWER_GAP_S = 45.0
+LOWER_GAP_S = 30.0
 SAVE_DELAY_S = 0.8              # settings are written at most this often (slider drags send ~12 msg/s)
 
 # PIN brute-force protection: after MAX_PIN_FAILURES wrong pairing attempts from
@@ -205,8 +207,21 @@ GAIN_MAX = 1.5
 VALID_ROLES = ("FL", "FR", "FRONT", "FC", "LFE", "SL", "SR", "REAR", "CONTROL")
 PAIRS = {"FRONT": ("FL", "FR"), "REAR": ("SL", "SR")}     # one device playing two channels as a stereo pair
 DEVICE_KINDS = ("phone", "tablet", "desktop")
-JITTER_WAIT_S = 0.012          # how long a late Windows block is waited for before silence is inserted
-READER_REST_S = 0.008          # the loopback reader rests this long after a block that it had to wait for
+# Capture -> pacer elastic buffer (surround.ElasticBuffer).  Audio Windows has delivered waits this long in
+# front of the pacer: enough to ride out the 10 ms packets and a few ms of scheduling jitter without waiting.
+ELASTIC_TARGET_S = 0.03
+# A late Windows packet is waited for up to this long past the block's deadline.  Waiting costs nothing
+# audible: the block keeps its deadline timestamp and every device has >= 220 ms of buffer.  Inserting
+# silence instead (the old 12 ms limit) put a 20 ms hole - a "tick" - into every device's sound.
+LATE_WAIT_S = 0.05             # (> SoundCard's 40 ms before it fills a silent Windows with zeros)
+STALL_S = 0.1                  # the pacer itself was this late: skip ahead instead of bursting to catch up
+READER_REST_S = 0.008          # longest rest of the loopback reader after a packet that it had to wait for
+# Glitches reported by a device in its first seconds (clock sync still converging) or right after the PC's
+# own stream was interrupted (default device changed, capture reopened) say nothing about the network: they
+# must not raise the shared buffer - and with it the latency - of every device.
+JOIN_GRACE_S = 8.0
+STREAM_GRACE_S = 5.0
+REOPEN_WAIT_S = 0.3            # after the default device changed: silence for this long, then reopen
 DIAG_KEYS = ("sr", "buf", "under", "fx", "ver", "ceil", "mode")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
 
@@ -346,6 +361,7 @@ class Peer:
     swap: bool | None = None           # stereo-pair devices: left/right swapped on the device
     diag: dict | None = None           # the page's audio output: sample rate, buffer, underruns, effects level
     last_stats: float = 0.0
+    joined: float = field(default_factory=time.monotonic)
 
     @property
     def is_control(self) -> bool:
@@ -411,6 +427,9 @@ class StereoBridge:
         self.pin_failures: dict[str, deque[float]] = {}
         self.next_id = 1
         self.clock = sr.ClockMap()
+        self.timeline_end: float | None = None     # audio_clock() time of the next frame (frame_cursor) to send
+        self.stream_down = False                   # the capture is being reopened: devices get no audio
+        self.glitch_quiet_until = 0.0              # time.monotonic(): device glitches before this are ignored
         self.inj_lock = threading.Lock()
         self.injections: list[Injection] = []
         self.levels = np.zeros(len(ALL_ROLES), dtype=np.float64)
@@ -439,6 +458,11 @@ class StereoBridge:
             self.cal["message_en"] = ("Upgraded: devices now compensate their own audio output latency "
                                       "(including Bluetooth headphones/speakers). The saved channel compensation "
                                       "was measured by the old version - please run Auto calibrate once more.")
+        s = self.settings
+        if s.auto_buffer and s.delay_ms > s.delay_base:
+            # Automatic raises answered the network of an earlier session.  They used to be saved and kept,
+            # so the shared buffer (= the delay of every device) only ever grew from one start to the next.
+            s.delay_ms = s.delay_base
         self.calibrating = False
         self.join = join_qr(join_urls or [])
         self.started_at = time.monotonic()
@@ -642,121 +666,181 @@ class StereoBridge:
                 print(T(f"[AUDIO] {reason}；正在自动重新连接系统声音…",
                         f"[AUDIO] {reason}; reconnecting to the system sound…"), flush=True)
                 last = reason
-            self.stop_flag.wait(self.RETRY_S)
+            if self.error is None:
+                # Only the default device changed: the devices keep getting silence on the same timeline
+                # and the new device is opened right away (it used to be 2 s without any audio at all).
+                self.idle_stream(REOPEN_WAIT_S)
+            else:
+                self.stream_down = True
+                self.stop_flag.wait(self.RETRY_S)
 
     RETRY_S = 2.0
+
+    def timeline_start(self) -> float:
+        """Start time (audio_clock) of the next block of a (re)started stream.
+
+        Frame index and timestamp stay on one straight line across a reopened capture: the frame index
+        advances by the time that passed.  The devices then simply see a gap of silence, instead of a jump
+        of the timestamps against the frame index - which they only accept after half a second of
+        "dropouts" (each of which pushed the shared buffer up) and a re-learned, re-aligned playhead."""
+        now = audio_clock()
+        end = self.timeline_end
+        if end is None:
+            return now
+        if end >= now:
+            return end
+        self.frame_cursor += int(round((now - end) * RATE))
+        self.timeline_end = now
+        return now
+
+    def idle_stream(self, seconds: float) -> None:
+        """Silence on the stream's own timeline for `seconds` (while the capture is being reopened)."""
+        silence = np.zeros((CHUNK, max(1, self.source.channels)), dtype=np.float32)
+        start = self.timeline_start()
+        next_deadline, end = start, start + seconds
+        while not self.stop_flag.is_set() and next_deadline < end:
+            next_deadline += CHUNK / RATE
+            self.push_samples(silence, (next_deadline - CHUNK / RATE) * 1000, next_deadline - start < 0.03)
+            self.timeline_end = next_deadline
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
 
     def paced_loop(self, recorder, count: int, device_changed=None) -> None:
         """Turn the recorder into a steady stream of exactly one 20 ms block per 20 ms.
 
-        WASAPI loopback delivers nothing while Windows is silent, so calling record() directly
-        would stall the stream: the frame-index/time relation the phones rely on would break, and
-        the test tones and calibration clicks (which are mixed into this stream) could never be
-        heard unless the PC happened to be playing something.  A reader thread collects what
-        Windows delivers; this loop emits one block per tick and uses silence when none arrived.
+        WASAPI loopback delivers audio on the sound card's clock, in ~10 ms packets that come a few ms early or
+        late (more when the PC is busy), and nothing at all while Windows is silent (SoundCard then fills in
+        zeros after ~40 ms).  The devices need one block per 20 ms on the PC's clock, with frame index and
+        timestamp on one straight line.  A reader thread collects what Windows delivers; an elastic buffer
+        (surround.ElasticBuffer) absorbs the jitter and the drift between the two clocks without ever
+        inserting or dropping a block; this loop takes one block per tick and plays silence only while there
+        really is no audio - which also keeps test tones and calibration clicks (mixed into this stream)
+        audible while the PC is silent.
         """
-        blocks: queue.Queue = queue.Queue(maxsize=64)
+        blocks: queue.Queue = queue.Queue(maxsize=512)
         failure: list[BaseException] = []
         quit_reader = threading.Event()
+        rest = reader_rest(recorder)
 
         def reader() -> None:
             boost_audio_thread()
             try:
                 while not self.stop_flag.is_set() and not quit_reader.is_set():
                     asked = audio_clock()
-                    audio = recorder.record(numframes=CHUNK)
+                    # numframes=None: every packet as soon as Windows has it (~10 ms), instead of waiting
+                    # until a whole 20 ms block is complete - less latency, steadier fill level.
+                    audio = recorder.record(numframes=None)
                     waited = audio_clock() - asked
                     if audio is None or len(audio) == 0:
+                        time.sleep(0.001)
                         continue
                     try:
                         blocks.put_nowait(np.asarray(audio, dtype=np.float32))
                     except queue.Full:
-                        pass                                  # consumer is far behind: drop
-                    if waited > 0.002:
-                        # record() polls the sound card about once per millisecond until the block is
-                        # complete.  It had to wait, so we are level with the sound card, and what is
-                        # left over is less than one 10 ms device period: the next block cannot be
-                        # complete for another 10 ms.  Rest through most of that instead of polling.
-                        time.sleep(READER_REST_S)
+                        pass                                  # the pacer is seconds behind: drop
+                    if waited > 0.002 and rest:
+                        # record() polls the sound card about once per millisecond.  It had to wait, so we
+                        # are level with the sound card and the next packet is a whole device period away:
+                        # rest through half of it instead of polling.
+                        time.sleep(rest)
             except BaseException as exc:                      # noqa: BLE001 - reported by the main loop
                 failure.append(exc)
 
         thread = threading.Thread(target=reader, daemon=True, name="LoopbackReader")
         thread.start()
+        elastic = sr.ElasticBuffer(count, int(ELASTIC_TARGET_S * RATE))
         silence = np.zeros((CHUNK, count), dtype=np.float32)
-        prev_real: list[bool | None] = [None]
-        # hiccups: silence that had to be inserted in the middle of audio (Windows' block came too late) and
-        # blocks dropped because the capture fell behind - each one is an audible crackle on every device
-        hic = {"holes": 0, "drops": 0, "pending": None, "tick": 0, "since": time.monotonic()}
+        # hiccups: audio that stopped mid-stream and came straight back (the PC stalled for longer than the
+        # elastic buffer plus LATE_WAIT_S), and bursts that had to be cut back - both are audible
+        hic = {"holes": 0, "skips": 0, "pending": None, "since": time.monotonic()}
 
-        def next_block() -> tuple[np.ndarray, bool]:
-            """(block, gap): gap marks a seam that is not continuous audio (see push_samples)."""
-            dropped = False
+        def take(timeout: float = 0.0) -> bool:
+            """Move what the reader has collected into the elastic buffer; wait up to `timeout` for it."""
             try:
-                block, real = blocks.get_nowait(), True
+                elastic.push(blocks.get(timeout=timeout) if timeout > 0 else blocks.get_nowait())
             except queue.Empty:
-                block, real = silence, False
-                if prev_real[0]:
-                    # In the middle of audio an empty queue nearly always means the next block is a few
-                    # ms late (thread scheduling), not that Windows went silent: wait a little for it
-                    # instead of cutting a 20 ms hole into the sound.
-                    try:
-                        block, real = blocks.get(timeout=JITTER_WAIT_S), True
-                    except queue.Empty:
-                        hic["pending"] = hic["tick"]
-            if real and hic["pending"] is not None:
-                if hic["tick"] - hic["pending"] <= 5:           # audio came straight back: it was a hole
-                    hic["holes"] += 1
-                hic["pending"] = None
-            while real and blocks.qsize() > 4:                # behind real time: drop oldest, bound latency
+                return False
+            while True:
                 try:
-                    block = blocks.get_nowait()
-                    dropped = True
-                    hic["drops"] += 1
+                    elastic.push(blocks.get_nowait())
                 except queue.Empty:
-                    break
-            gap = dropped or prev_real[0] is None or real != prev_real[0]
-            prev_real[0] = real
-            return block, gap
+                    return True
 
         def report_hiccups() -> None:
-            if not (hic["holes"] or hic["drops"]) or time.monotonic() - hic["since"] < 10:
+            if not (hic["holes"] or hic["skips"]) or time.monotonic() - hic["since"] < 10:
                 return
-            print(T(f"[AUDIO] 采集断续：最近 {time.monotonic() - hic['since']:.0f} 秒补了 {hic['holes']} 次静音、"
-                    f"丢了 {hic['drops']} 块（电脑太忙或声卡时钟不稳），各设备可能听到噼啪声",
-                    f"[AUDIO] Capture hiccups: {hic['holes']} silence fill(s), {hic['drops']} dropped block(s) in "
-                    f"the last {time.monotonic() - hic['since']:.0f} s (PC too busy or unstable sound card clock) - "
-                    f"devices may crackle"), flush=True)
-            hic["holes"] = hic["drops"] = 0
+            print(T(f"[AUDIO] 采集断续：最近 {time.monotonic() - hic['since']:.0f} 秒中断 {hic['holes']} 次、"
+                    f"跳过 {hic['skips']} 次积压（电脑太忙），各设备可能听到噼啪声",
+                    f"[AUDIO] Capture hiccups: {hic['holes']} interruption(s), {hic['skips']} backlog skip(s) in "
+                    f"the last {time.monotonic() - hic['since']:.0f} s (PC too busy) - devices may crackle"),
+                  flush=True)
+            hic["holes"] = hic["skips"] = 0
             hic["since"] = time.monotonic()
 
         try:
-            first = blocks.get(timeout=1.0)                   # normally start with real audio
-            blocks.put_nowait(first)
-        except (queue.Empty, queue.Full):
-            pass
-        boost_audio_thread()
-        next_deadline = audio_clock()
-        tick = 0
-        while not self.stop_flag.is_set():
-            if failure:
-                raise failure[0]
-            tick += 1
-            if device_changed is not None and tick % 50 == 0 and device_changed():
-                self.error = None
-                quit_reader.set()
-                thread.join(0.5)
-                return                                        # capture_forever() reopens the new default device
-            next_deadline += CHUNK / RATE
-            now = audio_clock()
-            if now - next_deadline > 0.1:                     # we were stalled: do not burst to catch up
-                next_deadline = now
-            hic["tick"] = tick
-            block, gap = next_block()
-            self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
-            report_hiccups()
-            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
-        thread.join(0.5)
+            # Normally start with real audio: wait up to 1 s for Windows' first packet, then briefly for the
+            # elastic buffer to fill (if Windows is silent the stream starts with silence instead).
+            first_until = audio_clock() + 1.0
+            while elastic.fill < elastic.target and not failure and not self.stop_flag.is_set():
+                left = first_until - audio_clock()
+                if left <= 0:
+                    break
+                if take(timeout=min(left, 0.05)):
+                    first_until = min(first_until, audio_clock() + ELASTIC_TARGET_S + LATE_WAIT_S)
+            boost_audio_thread()
+            self.stream_down = False
+            self.glitch_quiet_until = time.monotonic() + STREAM_GRACE_S
+            live = False
+            next_deadline = self.timeline_start()
+            tick = 0
+            while not self.stop_flag.is_set():
+                if failure:
+                    raise failure[0]
+                tick += 1
+                if device_changed is not None and tick % 50 == 0 and device_changed():
+                    self.error = None
+                    return                                    # capture_forever() reopens the new default device
+                next_deadline += CHUNK / RATE
+                late = audio_clock() - next_deadline
+                if late > STALL_S:
+                    # We were stalled: skip ahead instead of bursting to catch up - the frame index too, so the
+                    # devices see a short gap rather than a timeline that suddenly runs ahead of its frames.
+                    self.frame_cursor += int(round(late * RATE))
+                    next_deadline += late
+                take()
+                gap = False
+                if not live and elastic.fill >= elastic.target:
+                    live = gap = True                         # audio (re)starts: smooth the seam
+                    if hic["pending"] is not None and tick - hic["pending"] <= 10:
+                        hic["holes"] += 1
+                    hic["pending"] = None
+                if live:
+                    got = elastic.pull(CHUNK)
+                    wait_until = next_deadline - CHUNK / RATE + LATE_WAIT_S
+                    while got is None and not failure and not self.stop_flag.is_set():
+                        left = wait_until - audio_clock()
+                        if left <= 0:
+                            break
+                        if take(timeout=min(left, 0.005)):
+                            got = elastic.pull(CHUNK)
+                    if self.stop_flag.is_set():
+                        break
+                    if got is None:                           # nothing came: Windows went silent, or a stall
+                        block, live = elastic.flush(CHUNK), False
+                        hic["pending"] = tick
+                    else:
+                        block, skipped = got
+                        if skipped:
+                            hic["skips"] += 1
+                            gap = True
+                else:
+                    block = silence
+                self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
+                self.timeline_end = next_deadline
+                report_hiccups()
+                self.stop_flag.wait(max(0, next_deadline - audio_clock()))
+        finally:
+            quit_reader.set()
+            thread.join(0.5)
 
     # ------------------------------------------------------------------ fan-out (asyncio thread)
     def publish(self, packets: dict[str, bytes]) -> None:
@@ -953,11 +1037,19 @@ class StereoBridge:
         now = time.monotonic()
         if g is not None:
             g = int(g)
-            if peer.last_stats and g > peer.glitches:       # first report only sets the baseline
+            # first report only sets the baseline; warm-up and the PC's own stream interruptions do not count
+            if peer.last_stats and g > peer.glitches and self.counts_glitches(peer, now):
                 self.glitch_events.append((now, g - peer.glitches))
                 self.last_glitch_at = now
             peer.glitches = g
         peer.last_stats = now
+
+    def counts_glitches(self, peer: Peer, now: float) -> bool:
+        """Do this device's new glitches say something about the network (and so about the shared buffer)?
+        Not in its first JOIN_GRACE_S (clock sync still converging, playhead settling), and not while or
+        just after the PC's own stream was interrupted (the device simply had no audio to play)."""
+        return (now - peer.joined >= JOIN_GRACE_S and not self.stream_down
+                and now >= self.glitch_quiet_until)
 
     async def handle_set(self, obj: dict) -> None:
         changed = self.settings.apply(obj)
@@ -1273,6 +1365,18 @@ class StereoBridge:
 
 
 # ---------------------------------------------------------------------------- Windows helpers
+def reader_rest(recorder) -> float:
+    """How long the loopback reader rests after a packet it had to wait for: the next packet is a whole
+    device period away (10 ms on most PCs), so half of that, never more than READER_REST_S."""
+    try:
+        period = float(recorder.deviceperiod[0])
+    except Exception:                                   # noqa: BLE001 - not a SoundCard recorder
+        period = 0.01
+    if not 0.0 < period < 1.0:
+        period = 0.01
+    return min(READER_REST_S, 0.5 * period)
+
+
 def find_loopback(sc):
     speaker = sc.default_speaker()
     if speaker is None:
