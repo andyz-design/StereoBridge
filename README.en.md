@@ -89,7 +89,7 @@ StereoBridge captures the **real multi-channel audio** Windows is playing (4.0 /
 | **Scan to join** | The console and the control panel show a QR code; the phone camera opens the page - pick a role and play |
 | **Multi-device sync** | One shared timeline and buffer; each device's own output latency (Bluetooth included) is measured and compensated; one-click auto calibration with the PC microphone |
 | **Subwoofer** | Plays the LFE channel of 5.1 / 7.1; *bass management* also sends every channel's bass below 120 Hz to it (what an AV receiver does), so stereo music has bass too; 120 Hz Linkwitz-Riley low-pass on the PC |
-| **Room view** | An isometric living room: connected devices appear at their positions as a phone / tablet / laptop model; drag a device to change its channel, tap it to swap left/right, locate it (flash + beep) or test it |
+| **Room view** | An isometric living room: connected devices appear at their positions as a phone / tablet / laptop model; drag a device to change its channel, tap it to swap left/right, locate it (flash + beep) or test it; tap any position and the camera flies round the room to a close-up in front of it, with a device's controls shown on the screen of its model (`←` `→` move between positions, `Esc` returns to the whole room) |
 | **Front stereo** | One device plays front left + right (FL+FR), e.g. a laptop or TV speaker; the same for the rear (SL+SR) |
 | **Control panel** | All six channels on one screen: live levels, device, status light, round trip / buffer / output delay; per-channel volume, mute, delay offset; master volume; test every channel; per-device diagnostics |
 | **Adaptive buffer** | Raised automatically on dropouts, then glides back to your value once the network is stable - inaudibly |
