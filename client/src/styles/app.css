@@ -404,6 +404,7 @@ html.fx-lite .topbar,html.fx-lite .actionbar{background:var(--solid)}
 html.fx-lite .toast{background:#2C2C2E}
 html.fx-off *,html.fx-off *::before,html.fx-off *::after{animation:none!important;transition:none!important}
 html.fx-off .flash{animation:flashPulse .45s ease-in-out 4 alternate both!important}
-@media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation:none!important;transition:none!important}
-}
+/* No blanket prefers-reduced-motion kill-switch here: Windows reports "reduce" whenever
+   Settings > Accessibility > Visual effects > Animation effects is off (a common performance
+   tweak), which used to freeze the whole room scene in the desktop client and in Edge/Chrome.
+   Motion is governed by the fx tiers above; anyone who wants a still page picks "off" there. */
