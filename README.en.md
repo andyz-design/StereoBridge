@@ -4,13 +4,13 @@
 
 **Turn the phones and tablets you already own into a real multi-channel surround system for your Windows PC.**
 
-[中文](README.md) · **English** · [Download v4.4.0](../../releases/latest) · [Get started](#get-started-with-v440) · [Design docs](docs/redesign)
+[中文](README.md) · **English** · [Download v4.4.1](../../releases/latest) · [Get started](#get-started-with-v441) · [Design docs](docs/redesign)
 
 <img src="docs/images/v4.3-demo.gif" alt="StereoBridge v4.3.0 desktop client: dragging the master volume, then scrolling through the room view and the six channel cards" width="100%">
 
 *Over Wi-Fi, in the browser, no app to install.*
 
-![Version](https://img.shields.io/badge/version-v4.4.0-3b82f6)
+![Version](https://img.shields.io/badge/version-v4.4.1-3b82f6)
 [![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-2b2f36)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-2b2f36)
@@ -22,7 +22,7 @@
 
 ## What's new in v4.4.0
 
-**This is the latest version.** The control panel's room view gets a camera: tap any position and it flies round the room to a close-up, with a device's settings on its own screen. Devices stay in step more steadily, the faint constant ticking is gone, and joining no longer needs a pairing code. The introductions of earlier versions are kept further down under [Earlier versions](#earlier-versions).
+**The latest version is v4.4.1**: everything in v4.4.0, plus one fix (the camera disappeared after a few uses on slower PCs, and did not fly when Windows has its animation effects turned off). The control panel's room view gets a camera: tap any position and it flies round the room to a close-up, with a device's settings on its own screen. Devices stay in step more steadily, the faint constant ticking is gone, and joining no longer needs a pairing code. The introductions of earlier versions are kept further down under [Earlier versions](#earlier-versions).
 
 | | |
 |---|---|
@@ -49,9 +49,9 @@
 
 <p align="center">The screenshots show the Chinese interface; <strong>EN</strong> in the top bar switches to English.</p>
 
-### Get started with v4.4.0
+### Get started with v4.4.1
 
-1. Download **`StereoBridge-v4.4.0-windows-x64.zip`** from [Releases](../../releases/latest), unzip it and double-click `Start.cmd` (English console) or `启动.cmd` (Chinese console). On the first run Windows Firewall asks: allow **Private networks** only.
+1. Download **`StereoBridge-v4.4.1-windows-x64.zip`** from [Releases](../../releases/latest), unzip it and double-click `Start.cmd` (English console) or `启动.cmd` (Chinese console). On the first run Windows Firewall asks: allow **Private networks** only.
 2. Scan the QR code in the window with the phone's or tablet's camera, tap where the device stands on the room map and tap **Start playing**.
 3. Open the address shown in the window in the PC's browser and choose **Control panel**: drag devices to change their channels, set volumes and offsets, or run auto calibration.
 
@@ -210,7 +210,7 @@ pnpm --dir client build      # type-check and regenerate web/; build after chang
 
 ## Earlier versions
 
-The latest version is **v4.4.0**, introduced at the top under [What's new](#whats-new-in-v440). The introductions of earlier versions are kept here; the full notes of every release are in [`docs/release-notes/`](docs/release-notes).
+The latest version is **v4.4.1**, introduced at the top under [What's new](#whats-new-in-v440). The introductions of earlier versions are kept here; the full notes of every release are in [`docs/release-notes/`](docs/release-notes).
 
 ### v4.3.0 · new interface and the Windows desktop client
 

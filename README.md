@@ -4,13 +4,13 @@
 
 **把闲置的手机和平板，变成 Windows 电脑的多声道环绕声音箱。**
 
-**中文** · [English](README.en.md) · [下载 v4.4.0](../../releases/latest) · [快速上手](#v440-快速上手) · [详细使用手册](README-中文.md)
+**中文** · [English](README.en.md) · [下载 v4.4.1](../../releases/latest) · [快速上手](#v441-快速上手) · [详细使用手册](README-中文.md)
 
 <img src="docs/images/v4.3-demo.gif" alt="StereoBridge v4.3.0 桌面客户端演示：拖动总音量，浏览房间布局和六个声道的调节卡片" width="100%">
 
 *Turn the phones and tablets you already own into a real 4.0 / 5.1 surround system for your Windows PC — over Wi-Fi, in the browser, no app to install.*
 
-![Version](https://img.shields.io/badge/version-v4.4.0-3b82f6)
+![Version](https://img.shields.io/badge/version-v4.4.1-3b82f6)
 [![License: MIT](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-2b2f36)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-2b2f36)
@@ -22,7 +22,7 @@
 
 ## v4.4.0 新版亮点
 
-**当前最新版本。** 控制面板的房间布局有了镜头：点任意一个位置，镜头绕着房间飞过去给一个特写，设备的设置就显示在它自己的屏幕上。设备之间的同步更稳，持续的轻微嘀嗒声没有了，加入也不再需要配对码。以前各版本的介绍保留在页面下方的[历史版本](#历史版本)。
+**当前最新版本是 v4.4.1**：v4.4.0 的全部功能，加上一个修复（运镜在较慢的电脑上用几次就消失，以及 Windows 关闭“动画效果”时不飞）。控制面板的房间布局有了镜头：点任意一个位置，镜头绕着房间飞过去给一个特写，设备的设置就显示在它自己的屏幕上。设备之间的同步更稳，持续的轻微嘀嗒声没有了，加入也不再需要配对码。以前各版本的介绍保留在页面下方的[历史版本](#历史版本)。
 
 | | |
 |---|---|
@@ -47,9 +47,9 @@
 </tr>
 </table>
 
-### v4.4.0 快速上手
+### v4.4.1 快速上手
 
-1. 到 [Releases](../../releases/latest) 下载 **`StereoBridge-v4.4.0-windows-x64.zip`**，解压后双击 `启动.cmd`（中文控制台）或 `Start.cmd`（English console）。第一次运行时 Windows 防火墙会询问，请只在**专用网络**中允许。
+1. 到 [Releases](../../releases/latest) 下载 **`StereoBridge-v4.4.1-windows-x64.zip`**，解压后双击 `启动.cmd`（中文控制台）或 `Start.cmd`（English console）。第一次运行时 Windows 防火墙会询问，请只在**专用网络**中允许。
 2. 用手机或平板的相机扫描窗口里的二维码，在房间图上点这台设备所在的位置，再点「开始接收并播放」。
 3. 电脑浏览器打开窗口里显示的地址，选择「控制面板」：拖动设备换声道，调节各声道的音量和补偿，或运行自动校准。
 
@@ -208,7 +208,7 @@ pnpm --dir client build      # 类型检查并重新生成 web/；改了 client/
 
 ## 历史版本
 
-当前最新版是 **v4.4.0**，介绍见页首的[新版亮点](#v440-新版亮点)。以前各版本的介绍保留在这里，每个版本的完整说明在 [`docs/release-notes/`](docs/release-notes)。
+当前最新版是 **v4.4.1**，介绍见页首的[新版亮点](#v440-新版亮点)。以前各版本的介绍保留在这里，每个版本的完整说明在 [`docs/release-notes/`](docs/release-notes)。
 
 ### v4.3.0 · 全新界面与 Windows 桌面客户端
 
