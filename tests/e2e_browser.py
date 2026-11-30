@@ -753,6 +753,27 @@ async def scenario_room(browser):
     check("“定位设备”：目标设备闪屏并提示", located)
     await ctl.page.keyboard.press("Escape")
     check("Esc 关闭操作面板", await ctl.ev("()=>$('devPop').hidden"))
+
+    # the camera: a tap on a position flies the view to it and docks that position's panel beside the scene
+    view = "()=>({focus: $('stage').classList.contains('focus'), zoom: document.querySelector('#stage .iso-world').hasAttribute('transform'), " \
+           "card: !$('posCard').hidden && $('posCode').textContent, pop: !$('devPop').hidden && $('popName').textContent, " \
+           "screen: $('devPop').classList.contains('scr')})"
+    await ctl.page.click(".slot[data-role=FL]")
+    seen = await ctl.ev(view)
+    check("点一个空位：镜头飞到该位置，旁边显示这个位置的说明卡",
+          seen == {"focus": True, "zoom": True, "card": "FL", "pop": False, "screen": False}, str(seen))
+    await ctl.page.keyboard.press("ArrowRight")
+    seen = await ctl.ev(view)
+    check("按 → 镜头转到下一个位置；那里有设备时，它的操作面板显示在模型的屏幕上",
+          seen == {"focus": True, "zoom": True, "card": False, "pop": "Windows", "screen": True}, str(seen))
+    await ctl.page.click("#popSwapRow")
+    back = await wait_for(lambda: front.ev("()=>swapLR === false"), 8)
+    check("屏幕上的面板可以直接操作：再点一次“交换左右”，设备恢复原来的左右", back)
+    await ctl.page.keyboard.press("Escape")
+    home = await wait_for(lambda: ctl.ev("()=>!document.querySelector('#stage .iso-world').hasAttribute('transform')"), 6)
+    seen = await ctl.ev(view)
+    check("Esc 返回全景：面板收起，镜头回到原位",
+          home and seen == {"focus": False, "zoom": False, "card": False, "pop": False, "screen": False}, f"{home} {seen}")
     if SHOTS:
         await ctl.page.screenshot(path=str(SHOTS / "control_room.png"), full_page=True)
         await front.page.screenshot(path=str(SHOTS / "front_pair.png"), full_page=True)
