@@ -269,7 +269,7 @@ async def scenario_quad(browser):
     rear = Device(browser, b, "MatePad", "REAR", "10.1.0.3", 900, 1500)
     ctl = Device(browser, b, "Laptop", "CONTROL", "10.1.0.4", 1000, 1500)
     devs = [fl, fr, rear]
-    for d in devs + [ctl, bad]:
+    for d in devs + [ctl]:
         await d.open()
     b.settings.auto_buffer = False      # measurements below must not be disturbed by an automatic buffer change
     ok = await all_playing(devs)
@@ -454,9 +454,9 @@ async def scenario_quad(browser):
 
     print("    diag: queue drops/glitches per device:",
           [(p.role, p.dropped, p.glitches) for p in b.clients], "auto_raises", b.auto_raises, flush=True)
-    errs = {d.name: d.errors for d in devs + [ctl, bad] if d.errors}
+    errs = {d.name: d.errors for d in devs + [ctl] if d.errors}
     check("四个页面没有 JavaScript 错误", not errs, str(errs)[:200])
-    for d in devs + [ctl, bad]:
+    for d in devs + [ctl]:
         await d.ctx.close()
     await b.cleanup(None)
 
@@ -631,7 +631,7 @@ class Demo51(srv.StereoBridge):
 
 async def scenario_sub_english(browser):
     print("\n=== 场景 3：5.1 输入 + 低音炮 LFE；英文界面 ===", flush=True)
-    b = Demo51("123456", True, "stereo")
+    b = Demo51(True, "stereo")
     await b.startup(None)
     b.settings.auto_buffer = False
     fl = Device(browser, b, "Pixel", "FL", "10.3.0.1", locale="en-US")
