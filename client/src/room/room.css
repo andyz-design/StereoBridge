@@ -281,6 +281,181 @@
 .pop-stat{white-space:pre-line;margin-top:var(--s3);padding-top:var(--s3);border-top:1px dashed rgba(255,255,255,.2);font:500 11px/1.5 var(--font-mono);color:var(--cy-dim)}
 /* ---------- moved unchanged from web/index.html (v4.2.0): end ---------- */
 
+/* =====================================================================================
+   The camera (camera.ts): tap a position on a wide stage and the camera flies round the room to it.
+   The flight itself is the room drawn from other directions (iso.ts); the rules here are what goes with
+   it.  Every animation below ends in the plain rule it belongs to, so with animations off (fx-off, reduce
+   motion) everything simply is in place.
+   ===================================================================================== */
+.room{--cam-ms:700ms}
+.stage.narrow .cam-fx,.stage.narrow .cam-hud{display:none}
+.stage.focus{cursor:zoom-out}
+/* the tags and their lines belong to the drawing's own view: they come back once the camera is home again */
+.stage:not(.narrow) .slot{cursor:pointer;transition:border-color .2s,box-shadow .2s,background .2s,opacity .45s var(--ease) var(--cam-ms),visibility 0s}
+.stage .leads{transition:opacity .45s var(--ease) var(--cam-ms)}
+/* a position in view: they make way for the panel beside the scene */
+.stage.focus .slot{opacity:0;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+.stage.focus .leads{opacity:0;transition:opacity .2s}
+.room .stage::before{transform:translate(var(--sky-x,0px),var(--sky-y,0px)) scale(var(--sky-k,1));transition:transform var(--cam-ms) cubic-bezier(.3,0,.1,1)}
+
+/* linked hover: the speaker, its tag and the line between them */
+.spk.hl{animation:none;filter:drop-shadow(0 0 7px rgba(255,63,208,.95))}
+.spk.empty.hl{filter:drop-shadow(0 0 7px rgba(61,165,255,.95))}
+.spk.hl .halo{fill:rgba(255,63,208,.26)}
+.spk.empty.hl .halo{fill:rgba(61,165,255,.24)}
+.spk.hl:not(.live) .rings circle{stroke:#8EC9FF;animation:isoRing 1.7s ease-out infinite}
+.spk .plus circle{transform-box:fill-box;transform-origin:center;transition:fill .2s}
+.spk.hl .plus circle,.spk.foc .plus circle{fill:rgba(61,165,255,.5);animation:camBeat .9s ease-in-out infinite}
+@keyframes camBeat{50%{transform:scale(1.28)}}
+.spk:active .halo{fill:rgba(255,255,255,.4)}
+.leads .lead.hl{stroke:#fff;stroke-width:2;filter:drop-shadow(0 0 5px #8EC9FF)}
+.leads .lead.void.hl{stroke:#CFE6FF;animation:camFlow .5s linear infinite}
+@keyframes camFlow{to{stroke-dashoffset:-9}}
+.leads .lead.hot.hl{filter:drop-shadow(0 0 6px #FF2BD6)}
+.leads .knee.hl{fill:#fff;stroke:#fff}
+.leads .dot.hl{filter:drop-shadow(0 0 4px #fff)}
+.stage:not(.narrow) .slot.hl .slot-tag b{border-color:#fff;color:#fff;box-shadow:0 0 14px rgba(61,165,255,.75)}
+.stage:not(.narrow) .slot.filled.hl .slot-tag b{box-shadow:0 0 14px rgba(255,43,214,.8)}
+.stage:not(.narrow) .slot.hl .slot-tag span,.stage:not(.narrow) .slot.hl .slot-empty{color:#fff}
+/* dragging a device: every position offers itself */
+.stage.dragmode .spk .halo{fill:rgba(61,165,255,.2)}
+.stage.dragmode .spk .plus circle{animation:camBeat .8s ease-in-out infinite}
+/* a device arrives: rings on the floor and a beam */
+.burst{pointer-events:none}
+.burst circle{fill:none;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke;transform-box:fill-box;transform-origin:center;opacity:0;
+  animation:camBurst .9s cubic-bezier(.1,.7,.2,1) both}
+.burst circle+circle{stroke:#FF5BE0;animation-delay:.14s}
+@keyframes camBurst{0%{transform:scale(.2);opacity:1}100%{transform:scale(2.3);opacity:0}}
+.burst path{fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-dasharray:1;opacity:0;filter:drop-shadow(0 0 6px #FF2BD6);animation:camBeam .75s ease-out both}
+@keyframes camBeam{0%{stroke-dashoffset:1;opacity:1}55%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+
+/* the position in view: steady and lit, with a lock-on frame that snaps onto it as the camera arrives */
+.spk.foc{animation:none;opacity:1;filter:drop-shadow(0 0 5px rgba(255,63,208,.8))}
+.spk.empty.foc{filter:drop-shadow(0 0 5px rgba(61,165,255,.85))}
+.stage.focus .spk:not(.foc) .plus{display:none}
+.spk.foc .halo{fill:rgba(255,63,208,.24)}
+.spk.empty.foc .halo{fill:rgba(61,165,255,.22)}
+.lock{display:none;pointer-events:none;--lock:#FF5BE0}
+.lock.void{--lock:#6FBBFF}
+.stage.focus .lock{display:inline}
+.lock-box{transform-box:fill-box;transform-origin:center}
+.lock-box path{fill:none;stroke:#fff;stroke-width:1.1;stroke-linecap:square;filter:drop-shadow(0 0 2.5px var(--lock))}
+.lock-ring{fill:none;stroke:var(--lock);stroke-width:.9;stroke-dasharray:7 6;opacity:.85}
+.lock-scan{fill:var(--lock);opacity:0}
+.lock.go .lock-box{animation:camLock .5s cubic-bezier(.2,1.35,.3,1) calc(var(--cam-ms) * .72) both,camBreath 2.8s ease-in-out calc(var(--cam-ms) * .72 + .6s) infinite}
+.lock.go .lock-ring{animation:camRing .5s ease-out calc(var(--cam-ms) * .66) both,camFlow .9s linear infinite}
+.lock.go .lock-scan{animation:camScan 2.6s ease-in-out calc(var(--cam-ms) * .9) infinite}
+@keyframes camLock{from{opacity:0;transform:scale(1.5) rotate(-7deg)}}
+@keyframes camBreath{50%{transform:scale(1.035)}}
+@keyframes camRing{from{opacity:0}}
+@keyframes camScan{0%{transform:translateY(0);opacity:0}12%{opacity:.75}88%{opacity:.75}100%{transform:translateY(var(--scan));opacity:0}}
+
+/* While the camera flies every piece moves on every frame, and a glow is worked out again each time it does.
+   Measured on an integrated GPU at 120 Hz: with the glows the flight ran at about 48 frames a second, without
+   them at 60 to 75 (dashes and the looping animations made no difference worth having).  So the glows wait
+   until the camera has arrived; a plain soft gradient stands in for the blur behind the TV meanwhile. */
+.stage.flying .iso *{filter:none!important}
+.stage.flying .tv-glow{fill:url(#isoSoft);transform-box:fill-box;transform-origin:center;transform:scale(1.3)}
+
+/* on the lens: a light under the cursor, the spotlight, the callout to the panel, the letterbox bars */
+.cam-fx{position:absolute;inset:0;z-index:4;pointer-events:none;overflow:hidden;border-radius:inherit;--bar:clamp(30px,7.5%,46px)}
+.cam-glow{position:absolute;left:-170px;top:-170px;width:340px;height:340px;border-radius:50%;opacity:0;mix-blend-mode:screen;
+  background:radial-gradient(closest-side,rgba(120,160,255,.2),rgba(255,63,208,.07) 55%,transparent);transition:opacity .4s,transform .2s cubic-bezier(.2,.7,.2,1)}
+.stage.lit .cam-glow{opacity:1}
+.stage.dragmode .cam-glow{opacity:0}
+.cam-shade{position:absolute;inset:0;opacity:0;transition:opacity var(--cam-ms) ease;
+  background:radial-gradient(90% 150% at var(--fx,40%) var(--fy,50%),transparent 27%,rgba(5,3,20,.68) 66%)}
+.stage.focus .cam-shade{opacity:1}
+.cam-flare{position:absolute;left:var(--fx,40%);top:var(--fy,50%);width:84%;height:2px;margin:-1px 0 0 -42%;opacity:0;
+  background:linear-gradient(90deg,transparent,rgba(143,168,255,.9) 30%,#fff 50%,rgba(255,91,224,.9) 70%,transparent);box-shadow:0 0 18px 3px rgba(160,140,255,.55)}
+.cam-fx.go .cam-flare{animation:camFlare .7s ease-out calc(var(--cam-ms) * .78) both}
+@keyframes camFlare{0%{opacity:0;transform:scaleX(.1)}30%{opacity:.95}100%{opacity:0;transform:scaleX(1)}}
+.cam-link{position:absolute;inset:0;width:100%;height:100%;overflow:visible;opacity:0;--lock:#FF5BE0}
+.cam-fx.void .cam-link{--lock:#6FBBFF}
+.stage.focus .cam-link{opacity:1}
+.cam-link path{fill:none;stroke:#fff;stroke-width:1.5;stroke-linejoin:round;stroke-dasharray:1;filter:drop-shadow(0 0 4px var(--lock))}
+.cam-link circle{transform-box:fill-box;transform-origin:center}
+.cam-link .a{fill:#fff}
+.cam-link .b{fill:#0A0618;stroke:#fff;stroke-width:1.5}
+.cam-fx.go .cam-link path{animation:camDraw .5s cubic-bezier(.4,0,.2,1) calc(var(--cam-ms) * .9) both}
+.cam-fx.go .cam-link .a{animation:camDot .3s ease-out calc(var(--cam-ms) * .9) both}
+.cam-fx.go .cam-link .b{animation:camDot .3s ease-out calc(var(--cam-ms) * .9 + .3s) both}
+@keyframes camDraw{from{stroke-dashoffset:1}}
+@keyframes camDot{from{opacity:0;transform:scale(0)}}
+.cam-bar{position:absolute;left:0;right:0;height:var(--bar);background:#04020E;transition:transform var(--cam-ms) cubic-bezier(.3,0,.1,1)}
+.cam-bar.t{top:0;transform:translateY(-102%);box-shadow:0 1px 0 rgba(61,165,255,.55),0 0 24px rgba(61,165,255,.35)}
+.cam-bar.b{bottom:0;transform:translateY(102%);box-shadow:0 -1px 0 rgba(255,43,214,.55),0 0 24px rgba(255,43,214,.35)}
+.stage.focus .cam-bar{transform:none}
+
+/* in the bars: where the camera is, and the way on or back */
+.cam-hud{position:absolute;inset:0;z-index:5;pointer-events:none;visibility:hidden;opacity:0;transition:opacity .2s,visibility 0s .2s;
+  --bar:clamp(30px,7.5%,46px);font:700 12px/1 var(--font-mono);color:#fff;cursor:default}
+.stage.focus .cam-hud{visibility:visible;opacity:1;transition:opacity .4s ease calc(var(--cam-ms) * .5),visibility 0s}
+.cam-title{position:absolute;left:0;top:0;height:var(--bar);display:flex;align-items:center;gap:10px;padding:0 16px;letter-spacing:.1em;white-space:nowrap}
+.cam-title i{width:8px;height:8px;border-radius:50%;background:#FF3FD0;box-shadow:0 0 10px #FF3FD0;animation:pulse 1.4s ease-in-out infinite}
+.cam-title b{padding:3px 7px;border-radius:5px;border:1px solid #FF2BD6;background:rgba(255,43,214,.22);color:#FFD0F6;font-weight:800;letter-spacing:.08em}
+.cam-title span{font:650 13px/1 var(--font-sans);letter-spacing:.02em}
+.cam-title em{font-style:normal;color:rgba(236,239,255,.55)}
+.cam-nav{position:absolute;left:0;right:0;bottom:0;height:var(--bar);display:flex;align-items:stretch;justify-content:space-between;pointer-events:auto}
+.cam-nav>span{display:flex}
+.cam-nav button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:52px;margin:0;padding:0 16px;border:0;background:transparent;color:rgba(236,239,255,.82);
+  font:inherit;letter-spacing:.06em;cursor:pointer;transition:color .15s,background .15s,text-shadow .15s}
+.cam-nav .cam-prev,.cam-nav .cam-next{font:400 22px/1 var(--font-sans);padding:0 0 3px;border-right:1px solid rgba(255,255,255,.12)}
+.cam-nav .cam-home{border-left:1px solid rgba(255,255,255,.12);font:650 12.5px/1 var(--font-sans)}
+.cam-nav button:hover{color:#fff;background:rgba(255,43,214,.16);text-shadow:0 0 12px #FF3FD0}
+.cam-nav button:active{background:rgba(255,43,214,.3)}
+.cam-nav kbd{padding:2px 5px;border:1px solid rgba(255,255,255,.3);border-radius:4px;font:700 10px/1.2 var(--font-mono);color:rgba(236,239,255,.7)}
+
+/* A device's panel on the screen of its model.  camera.ts lays it over the screen (transform) and gives it the
+   screen's shape (height, corner radius); here it is a screen: flat, edge to edge, everything a size smaller.
+   The model's own screen content makes way for it. */
+.cam-screen{position:absolute;inset:0;z-index:4;overflow:hidden;border-radius:inherit;pointer-events:none}
+.stage.narrow .cam-screen{display:none}
+.spk.scr-on .eq,.spk.scr-on .scr-wave,.spk.scr-on .notch,.spk.scr-on .cam{display:none}
+.dev-pop.scr{left:0!important;top:0!important;width:460px;padding:13px 15px 10px;border:0;transform-origin:0 0;pointer-events:auto;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:inset 0 0 0 1px rgba(255,63,208,.35);
+  background:linear-gradient(165deg,rgba(13,8,38,.94),rgba(36,9,58,.94));animation:camScreen .45s ease calc(var(--cam-ms) * .45) both}
+.dev-pop.scr[hidden]{display:none}
+@keyframes camScreen{from{opacity:0}}
+.dev-pop.scr{cursor:default}
+.dev-pop.scr .pop-head{gap:8px}
+.dev-pop.scr .pop-head .dev-ico{display:block;width:20px;height:20px}
+.dev-pop.scr .pop-head b{font-size:15px}
+.dev-pop.scr .pop-close{width:28px;height:28px;border-radius:7px;font-size:16px}
+.dev-pop.scr .pop-sub{margin-top:3px;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.dev-pop.scr .pop-label{margin-top:10px;font-size:9px}
+.dev-pop.scr .pop-roles{grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;margin-top:6px}
+.dev-pop.scr .pop-roles button{min-height:32px;border-radius:7px;font-size:11px}
+.dev-pop.scr .pop-swap{min-height:30px;margin-top:8px;gap:9px;font-size:12px}
+.dev-pop.scr .toggle{width:36px;height:22px}
+.dev-pop.scr .toggle::before{width:16px;height:16px}
+.dev-pop.scr .toggle:checked::before{transform:translateX(14px)}
+.dev-pop.scr .pop-acts{margin-top:8px}
+.dev-pop.scr .pop-acts button{min-height:32px;border-radius:7px;font-size:12px}
+.dev-pop.scr .pop-stat{flex:1;min-height:0;margin-top:9px;padding-top:7px;overflow:hidden;font-size:9.5px;line-height:1.45}
+/* a phone's screen is tall and narrow: two columns of channels, and room at the rounded corners */
+.dev-pop.scr-phone{width:200px;padding:16px 11px 12px}
+.dev-pop.scr-phone .pop-head{gap:6px}
+.dev-pop.scr-phone .pop-head .dev-ico{width:16px;height:16px}
+.dev-pop.scr-phone .pop-head b{font-size:13px}
+.dev-pop.scr-phone .pop-sub{white-space:normal;font-size:9px;line-height:1.35;word-break:keep-all}
+.dev-pop.scr-phone .pop-roles{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.dev-pop.scr-phone .pop-roles button{min-height:27px}
+.dev-pop.scr-phone .pop-acts{flex-wrap:nowrap;gap:4px}
+.dev-pop.scr-phone .pop-acts button{min-height:30px;padding:0 3px;gap:3px;font-size:10.5px}
+.dev-pop.scr-phone .pop-acts svg.ico{width:13px;height:13px}
+.dev-pop.scr-phone .pop-stat{font-size:8.5px}
+/* (its own lock-on frame would only crowd the screen) */
+.stage.on-screen .lock-scan,.stage.on-screen .lock-ring{display:none}
+
+/* the panel beside the scene (the device's, or the empty position's card) comes in as the camera arrives */
+.dev-pop.docked{animation:camPanel .5s cubic-bezier(.2,.8,.2,1) calc(var(--cam-ms) * .4) both}
+@keyframes camPanel{from{opacity:0;transform:translateX(26px)}}
+.pos-code{flex:none;padding:3px 8px;border-radius:5px;border:1px solid rgba(61,165,255,.6);background:rgba(61,165,255,.16);color:#CFE6FF;font:800 12px/1.25 var(--font-mono);letter-spacing:.08em}
+.pos-hint{margin:var(--s3) 0 0;font-size:12.5px;line-height:1.65;color:rgba(236,239,255,.9)}
+.pos-lv{height:4px;margin-top:var(--s2);border-radius:2px;overflow:hidden;background:rgba(255,255,255,.12)}
+.pos-lv i{display:block;height:100%;transform-origin:left center;transform:scaleX(0);background:linear-gradient(90deg,#8FA8FF,#FF3FD0);transition:transform .12s linear}
+
 /* Effect tiers, chosen by engine.ts: fx-lite on slow devices (no blur, no glow filters, no moving scene);
    fx-off (everything still) is a global rule in app.css. */
 html.fx-lite .dev,html.fx-lite .dev-pop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
@@ -290,6 +465,13 @@ html.fx-lite .iso *,html.fx-lite .spk,html.fx-lite .leads *{filter:none!importan
 html.fx-lite .iso-waves,html.fx-lite .tv-wave,html.fx-lite .spk.empty,html.fx-lite .eq rect,html.fx-lite .you-rings circle,
 html.fx-lite .dev.live .dev-wave i,html.fx-lite .room-count::before{animation:none!important}
 html.fx-lite .eq rect{transform:scaleY(.6)}
+/* the camera on slow devices: it still flies (faster), without the light, the streak, the far-away sky and the loops */
+html.fx-lite .cam-glow,html.fx-lite .cam-flare{display:none}
+html.fx-lite .room .stage::before{transform:none}
+html.fx-lite .cam-link path{filter:none}
+html.fx-lite .lock-scan{display:none}
+html.fx-lite .lock.go .lock-box,html.fx-lite .lock.go .lock-ring,html.fx-lite .spk.hl:not(.live) .rings circle,html.fx-lite .spk .plus circle,
+html.fx-lite .leads .lead.hl,html.fx-lite .cam-title i{animation:none!important}
 .stage.offscreen *{animation-play-state:paused!important}
 
 @media (min-width:1200px){
