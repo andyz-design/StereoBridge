@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTr } from '../i18n';
 import { connectPanel, restartServer } from '../desktop';
-import { setPin } from '../engine/engine';
 import { useApp } from '../engine/store';
 import { Console, ConsoleHead, JoinCard } from './Console';
 import { Icon, Sheet } from './controls';
@@ -29,9 +28,9 @@ function LogSheet({onClose}: {onClose: () => void}) {
 /** Shown instead of the console while there is nothing to control yet. */
 function Gate({onLog}: {onLog: () => void}) {
   const tr = useTr();
-  const d = useApp(s => s.desktop), status = useApp(s => s.status), pin = useApp(s => s.pin);
+  const d = useApp(s => s.desktop), status = useApp(s => s.status);
   const phase = d ? d.phase : 'starting';
-  let title: string, text: string, busy = false, retry = false, askPin = false;
+  let title: string, text: string, busy = false, retry = false, reconnect = false;
   if(phase === 'starting'){
     title = tr('正在启动音频服务…', 'Starting the audio service…');
     text = tr('首次启动需要几秒钟。Windows 防火墙询问时请选择“允许”，手机才能连上这台电脑。',
@@ -41,13 +40,12 @@ function Gate({onLog}: {onLog: () => void}) {
     title = tr('音频服务没有运行', 'The audio service is not running');
     text = (d && d.error) || tr('服务意外退出了。可以查看日志了解原因，然后重试。', 'The service exited unexpectedly. Check the log for the reason, then try again.');
     retry = true;
-  }else if(d && (!d.pin || (!d.managed && status.cls === 'bad'))){
-    // a service somebody else started: its pairing code may not be the one this program can read
-    title = tr('输入配对码', 'Enter the pairing code');
-    text = (status.cls === 'bad' ? status.hint + ' ' : '') +
-      tr('这台电脑上已经有一个 StereoBridge 服务在运行（不是由本窗口启动的）。请输入它窗口里显示的 6 位配对码。',
-         'A StereoBridge service is already running on this PC (not started by this window). Enter the 6-digit pairing code shown in its window.');
-    askPin = true;
+  }else if(d && !d.managed && status.cls === 'bad'){
+    // a service somebody else started (not by this window): it can be joined again, but not restarted from here
+    title = status.label;
+    text = status.hint + ' ' + tr('这台电脑上的 StereoBridge 服务不是由本窗口启动的。',
+                                  'The StereoBridge service on this PC was not started by this window.');
+    reconnect = true;
   }else if(status.cls === 'bad'){
     title = status.label; text = status.hint; retry = true;
   }else{
@@ -61,17 +59,9 @@ function Gate({onLog}: {onLog: () => void}) {
         <div className="gate-mark"><Icon id="i-logo" /></div>
         <h1>{title}</h1>
         <p>{text}</p>
-        {askPin && (
-          <div className="pin-wrap">
-            <Icon id="i-key" />
-            <input id="pin" type="text" autoComplete="off" spellCheck={false} inputMode="numeric" maxLength={6} autoFocus
-                   placeholder={tr('6 位数字', '6 digits')} value={pin} onChange={(e) => setPin(e.target.value)}
-                   onKeyDown={(e) => { if(e.key === 'Enter' && /^\d{6}$/.test(pin)) connectPanel(pin); }} />
-          </div>
-        )}
         {busy && <div className="spinner" aria-hidden="true" />}
         <div className="btns">
-          {askPin && <button type="button" className="btn on" disabled={!/^\d{6}$/.test(pin)} onClick={() => connectPanel(pin)}>{tr('连接', 'Connect')}</button>}
+          {reconnect && <button type="button" className="btn on" onClick={() => connectPanel()}>{tr('重新连接', 'Reconnect')}</button>}
           {retry && <button type="button" className="btn on" onClick={() => { void restartServer(); }}><Icon id="a-restart" />{tr('重试', 'Try again')}</button>}
           <button type="button" className="btn" onClick={onLog}><Icon id="a-log" />{tr('查看日志', 'Show log')}</button>
         </div>

@@ -27,7 +27,7 @@
 | | |
 |---|---|
 | **Windows desktop client** | Open it from the Start menu and you are in the control panel: it starts the audio service by itself, no console window. The installer carries the audio service, so the PC does not need Python |
-| **Adding a device** | *Add a device* at the top right shows the QR code and the pairing code; the phone camera opens the player page with the code filled in |
+| **Adding a device** | *Add a device* at the top right shows the QR code; the phone camera opens the player page, no pairing code needed |
 | **New interface** | The whole page was rewritten: a cleaner layout, a light / dark appearance that follows the system with a switch in the top bar; a two-column console (room view + controls) on wide screens, status and the main actions pinned to the bottom on phones |
 | **The room view stays** | The isometric living room is exactly as before: devices appear at their positions, drag one to change its channel, tap it to swap left/right, locate or test it |
 | **Steadier timing** | The PC paces its 20 ms packets and clock-sync replies with a high-resolution clock: the median deviation of the packet spacing went from 4.4 ms to 0.5 ms |
@@ -86,7 +86,7 @@ StereoBridge captures the **real multi-channel audio** Windows is playing (4.0 /
 
 | | |
 |---|---|
-| **Scan to join** | The console and the control panel show a QR code; the phone camera opens the page with the pairing code filled in |
+| **Scan to join** | The console and the control panel show a QR code; the phone camera opens the page - pick a role and play |
 | **Multi-device sync** | One shared timeline and buffer; each device's own output latency (Bluetooth included) is measured and compensated; one-click auto calibration with the PC microphone |
 | **Subwoofer** | Plays the LFE channel of 5.1 / 7.1; *bass management* also sends every channel's bass below 120 Hz to it (what an AV receiver does), so stereo music has bass too; 120 Hz Linkwitz-Riley low-pass on the PC |
 | **Room view** | An isometric living room: connected devices appear at their positions as a phone / tablet / laptop model; drag a device to change its channel, tap it to swap left/right, locate it (flash + beep) or test it; tap any position and the camera flies round the room to a close-up in front of it, with a device's controls shown on the screen of its model (`←` `→` move between positions, `Esc` returns to the whole room) |
@@ -98,7 +98,7 @@ StereoBridge captures the **real multi-channel audio** Windows is playing (4.0 /
 | **Made for phones** | Plays with the iPhone silent switch on; lock-screen / notification controls; resumes after calls or other apps; duplicate-role warning; tablets remember left/right per orientation |
 | **Honest signal status** | Always labelled "PCM channel-based (not Dolby Atmos)"; missing rear / centre / LFE signal is shown as such |
 | **Bilingual** | English / Chinese page, server messages, calibration results and console output |
-| **LAN only** | 6-digit pairing code with lockout; audio never leaves your local network |
+| **LAN only** | No pairing code, so devices without a screen (e.g. a phone on a Bluetooth speaker) join directly; audio never leaves your local network |
 
 ## Quick start
 
@@ -131,14 +131,13 @@ The first run creates `.venv` and installs the dependencies. Common options:
 | `--probe` | List playback devices and channel counts: is real surround available? |
 | `--play-test` | Play a tone on each physical channel of the default output |
 | `--host IP` / `--port N` | Listen address, default `0.0.0.0:8765` |
-| `--new-pin` / `--pin 123456` | New pairing code / fixed pairing code |
 | `--lang en` / `--lang zh` | Console language (default: the Windows display language) |
 | `--lfe-mix` | Fold LFE into FL/FR while no subwoofer device is connected |
-| `--no-persist` | Do not read or write the local settings and pairing code files |
+| `--no-persist` | Do not read or write the local settings file |
 
 ### Option 3: the Windows desktop client (control panel)
 
-The PC side does not need a browser either: `client/` holds a desktop client (Tauri 2 + WebView2) that starts the audio service by itself and opens straight into the control panel; *Add a device* shows the QR code and the pairing code. Phones and tablets still join from their browser - nothing to install.
+The PC side does not need a browser either: `client/` holds a desktop client (Tauri 2 + WebView2) that starts the audio service by itself and opens straight into the control panel; *Add a device* shows the QR code. Phones and tablets still join from their browser - nothing to install.
 
 The desktop client's installer is not on [Releases](../../releases/latest) yet; build it yourself if you want it. The installer it produces carries the audio service, so the PC it is installed on does not need Python. Building it needs Python 3.11–3.13, Node 20+, pnpm and Rust:
 
@@ -146,7 +145,7 @@ The desktop client's installer is not on [Releases](../../releases/latest) yet; 
 .\build-release.ps1 -Desktop     # the release zip, plus release\StereoBridge-Desktop-v<version>-windows-x64-setup.exe
 ```
 
-The script builds and smoke-tests `StereoBridge.exe` first, then puts that file into the desktop client's installer as its audio service. Run the installer and open StereoBridge from the Start menu; it installs for the current user into `%LOCALAPPDATA%\StereoBridge` (no administrator rights needed), and the pairing code and settings are kept in that folder too (uninstalling leaves those two files). The installer is unsigned as well: handle the SmartScreen and firewall prompts as in option 1.
+The script builds and smoke-tests `StereoBridge.exe` first, then puts that file into the desktop client's installer as its audio service. Run the installer and open StereoBridge from the Start menu; it installs for the current user into `%LOCALAPPDATA%\StereoBridge` (no administrator rights needed), and the settings are kept in that folder too (uninstalling leaves them). The installer is unsigned as well: handle the SmartScreen and firewall prompts as in option 1.
 
 To work on the client alone, build it by itself; the program and installer you get this way come without the audio service:
 
@@ -210,7 +209,7 @@ pnpm --dir client build      # type-check and regenerate web/; build after chang
 - Sync is close alignment (a few to ~15 ms after calibration) with an overall buffer delay: fine for films and music, not for latency-sensitive games.
 - A phone's own speaker cannot reproduce subwoofer bass: connect the LFE device to a subwoofer, amplifier or large Bluetooth speaker.
 - No Dolby Atmos: Windows loopback only exposes the already-rendered speaker channels, without object metadata.
-- The pairing code is a simple LAN pairing and the stream is not encrypted: do not use it on untrusted networks.
+- There is no pairing code: any device on the same network can join, listen to the PC and open the control panel, and the stream is not encrypted. Use it on the PC's own hotspot or a trusted network only, never on a public one.
 
 ## Earlier versions
 
@@ -229,7 +228,7 @@ Cyberpunk interface and the isometric room view (device models by type, drag to 
 <td width="38%"><img src="docs/images/2.png" alt="The console on the PC: pairing code, QR code to join and the connection log"></td>
 </tr>
 <tr>
-<td align="center">Device page: pick the position on the room map → pairing code → start</td>
+<td align="center">Device page: pick the position on the room map → start</td>
 <td align="center">On the PC: scan to join and the connection log</td>
 </tr>
 </table>

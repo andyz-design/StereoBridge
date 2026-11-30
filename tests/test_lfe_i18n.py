@@ -145,7 +145,7 @@ def test_bass_redirect_setting_is_saved_and_broadcast(tmp_path):
 
 
 def test_test_all_includes_the_subwoofer_with_a_low_tone():
-    b = srv.StereoBridge("123456", True)
+    b = srv.StereoBridge(True)
     b.lfe_active = True
     assert b.schedule_test("ALL")
     sub = [i for i in b.injections if i.col == sr.ALL_INDEX["LFE"]]
@@ -180,9 +180,9 @@ def test_every_source_note_has_an_english_version():
 def test_errors_auto_buffer_and_calibration_are_bilingual():
     async def go():
         b = make()
-        bad, _ = await connect(b, "10.44.0.1", "FL", pin="000000")
+        bad, _ = await connect(b, "10.44.0.1", "SIDE")
         err = bad.msgs("error")[0]
-        assert err["code"] == "pin" and "配对码" in err["message"] and "pairing code" in err["message_en"]
+        assert err["code"] == "role" and "声道" in err["message"] and "role" in err["message_en"]
         await b.run_calibration()
         assert "没有已连接" in b.cal["message"] and b.cal["message_en"].startswith("No playback device")
         b.settings.auto_buffer = True
@@ -204,7 +204,7 @@ def test_console_language(monkeypatch):
     assert srv.T("中", "en") == "en"
     buf = io.StringIO()
     monkeypatch.setattr(sys, "stdout", buf)
-    srv.print_join_qr("http://192.168.137.1:8765/#pin=123456")
+    srv.print_join_qr("http://192.168.137.1:8765/")
     out = buf.getvalue()
     assert "Scan with a phone camera" in out or "This console cannot show" in out
     assert not re.search(r"[一-鿿]", out)

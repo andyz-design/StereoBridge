@@ -17,7 +17,7 @@ const PAGE_VER = APP_VERSION;
 // ---- state ----
 interface Voice {            // one per channel this device plays
   ch: Channel; ring: Float32Array; head: number | null; buf: Float32Array | null;
-  glide?: boolean; corr?: number; last?: number; gone?: boolean;
+  glide?: boolean; corr?: number; last?: number; gone?: boolean
 }
 type Phase = 'idle' | 'connecting' | 'reconnecting' | 'live';
 type AudioEvent = AudioProcessingEvent;
@@ -27,7 +27,7 @@ const ids = new Uint32Array(CAPACITY);
 let voices: Voice[] = [];
 let socket: WebSocket | null = null, ctx: AudioContext | null = null, node: ScriptProcessorNode | null = null;
 let wakeLock: WakeLockSentinel | null = null;
-let running = false, phase: Phase = 'idle', session: {pin: string; role: Role} | null = null, everConnected = false;
+let running = false, phase: Phase = 'idle', session: {role: Role} | null = null, everConnected = false;
 let anchorFrame: number | null = null, anchorMs: number | null = null, offsetMs: number | null = null, latestFrame = 0, skewRun = 0;
 let syncId = 0, bestRtt = Infinity; const syncPending = new Map<number, number>();
 let packets = 0, glitches = 0, lastGlitchAt = 0, lastPacketAt = 0;
@@ -49,8 +49,8 @@ let meterEl: HTMLElement | null = null;
 let toastSeq = 0;
 
 function idleHint(): string {
-  return tr('选好角色、输入配对码后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。',
-            'Choose a role, enter the pairing code and tap Start. Keep this page in the foreground and set a long auto-lock time on the device.');
+  return tr('选好角色后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。',
+            'Choose a role and tap Start. Keep this page in the foreground and set a long auto-lock time on the device.');
 }
 
 // ---- helpers ----
@@ -68,7 +68,7 @@ function resetClock(): void {
   // (larger) value made the "buffer margin" read as 60000 ms on reconnected devices.
   anchorFrame = anchorMs = offsetMs = null; skewRun = 0; latestFrame = 0;
   voices.forEach(v => { v.head = null; });
-  bestRtt = Infinity; syncPending.clear(); hello = false; playing = false;
+  bestRtt = Infinity; syncPending.clear(); syncSamples = []; syncCount = 0; syncRef = null; hello = false; playing = false;
 }
 function resetAll(): void {
   rings[0].fill(0); rings[1].fill(0); ids.fill(0); latestFrame = 0;
@@ -99,22 +99,47 @@ function sampleAt(arr: Float32Array, frame: number): number | null {
 // When will the buffer being filled right now actually be heard?  Every phone/tablet has its own output
 // path (Android audio stack, Bluetooth headphones: 100-300 ms).  Aiming the playhead at the moment the
 // sound leaves the speaker lines devices up automatically, before any microphone calibration.
-function audibleDelay(e: AudioEvent): number {
-  let ms: number | null = null;
+//
+// The answer is expressed on the audio clock plus a smoothed map from the AudioContext's clock to
+// performance.now().  It used to be "performance.now() + smoothed latency", which carried the callback's own
+// timing jitter straight into the target: this callback runs on the page's main thread and is often several
+// ms early or late, so the playhead was corrected on every block - an audible tick at every block boundary
+// (a steady "tick-tick-tick") on the devices with the most jitter.
+//
+// The audio clock is NOT e.playbackTime as such: Chrome computes it from the context's frame counter when the
+// event is dispatched, and that counter moves in the audio device's bursts - it jitters by +-10 ms and more
+// (a whole device burst on phones).  Each callback does consume exactly one buffer, though, so the clock is
+// that count, steered gently towards playbackTime; it only follows playbackTime at once after a real gap
+// (an underrun or a suspended context: the jump is then most of a buffer or more).
+let ctxMap: number | null = null, ctxMapMiss = 0;   // performance.now() time at which context time 0 is heard
+let playClock: number | null = null;                // smoothed context time (s) at which this buffer is played
+function playTime(e: AudioEvent): number {
+  const step = e.outputBuffer.length / e.outputBuffer.sampleRate, measured = e.playbackTime;
+  if(playClock === null || Math.abs(measured - (playClock + step)) > 0.8 * step) playClock = measured;
+  else{ playClock += step; playClock += (measured - playClock) * 0.02; }
+  return playClock;
+}
+function heardAt(e: AudioEvent): number | null {
+  if(!ctx || typeof e.playbackTime !== 'number') return null;
+  let m: number | null = null;
   try{
-    const c = ctx!;
-    if(typeof e.playbackTime === 'number'){
-      if(c.getOutputTimestamp){
-        const ts = c.getOutputTimestamp();
-        if(ts && ts.performanceTime! > 0 && ts.contextTime! > 0)
-          ms = ts.performanceTime! + (e.playbackTime - ts.contextTime!) * 1000 - performance.now();
-      }
-      if(ms === null) ms = (e.playbackTime - c.currentTime) * 1000 + (c.outputLatency || c.baseLatency || 0) * 1000;
+    const c = ctx;
+    if(c.getOutputTimestamp){
+      const ts = c.getOutputTimestamp();
+      if(ts && ts.performanceTime! > 0 && ts.contextTime! > 0) m = ts.performanceTime! - ts.contextTime! * 1000;
     }
-  }catch{ ms = null; }
-  if(ms === null || !isFinite(ms)) return latMs === null ? 0 : latMs;
-  ms = clamp(ms, 0, 800);
-  latMs = latMs === null ? ms : latMs + (ms - latMs) * 0.05;   // smoothed: the playhead must not wobble
+    if(m === null) m = performance.now() - c.currentTime * 1000 + (c.outputLatency || c.baseLatency || 0) * 1000;
+  }catch{ m = null; }
+  if(m !== null && isFinite(m)){
+    if(ctxMap === null || (Math.abs(m - ctxMap) > 80 && ++ctxMapMiss >= 8)){ ctxMap = m; ctxMapMiss = 0; }   // first, or the output path really changed (e.g. Bluetooth)
+    else if(Math.abs(m - ctxMap) <= 80){ ctxMapMiss = 0; ctxMap += (m - ctxMap) * 0.02; }
+  }
+  return ctxMap === null ? null : ctxMap + playTime(e) * 1000;
+}
+function audibleDelay(heard: number | null): number {
+  if(heard === null) return latMs === null ? 0 : latMs;
+  const ms = clamp(heard - performance.now(), 0, 800);
+  latMs = latMs === null ? ms : latMs + (ms - latMs) * 0.05;   // for the display and the stats only
   return latMs;
 }
 
@@ -146,7 +171,7 @@ function growOutput(): void {
   connectOutput();
   // the playheads and the smoothed output latency carry on: the new node's first callbacks re-aim them
   // gently instead of a restart (which would briefly put this device out of step with the others)
-  lastPbt = null; underruns = []; outGrowAt = performance.now();
+  lastPbt = null; playClock = null; underruns = []; outGrowAt = performance.now();
   prefs.set('outbuf', String(next));                 // remembered: this device starts with it next time
   if(fxPref === 'auto' && fxAuto === 'full'){ fxAuto = 'lite'; applyFx(); }
 }
@@ -237,32 +262,35 @@ function processAudio(e: AudioEvent): void {
   }
   playing = false;
   if(!hello || anchorFrame === null || offsetMs === null || !ctx || !voices.length) return;
-  const n = o0.length, step = RATE / ctx.sampleRate, scale = n / 2048;
-  const serverTime = performance.now() + offsetMs + audibleDelay(e);
+  const n = o0.length, step = RATE / ctx.sampleRate;
+  const heard = heardAt(e), lat = audibleDelay(heard);
+  // On the audio clock (no callback jitter) when it can be; otherwise the old estimate.
+  const serverTime = (heard !== null && heard - performance.now() > -50 && heard - performance.now() < 2000
+    ? heard : performance.now() + lat) + offsetMs;
   let missingAny = false, allLive = true, enough = true, pk = 0;
   for(const v of voices){
     if(!v.buf || v.buf.length !== n) v.buf = new Float32Array(n);
     const targetDelay = Math.max(60, delayMs + (trims[v.ch] || 0));   // each channel has its own offset
     const desired = anchorFrame + (serverTime - targetDelay - anchorMs!) * RATE / 1000;
-    // Keeping devices aligned: a head more than 60 ms off (e.g. after a main-thread stall, which
-    // plays late and would otherwise take minutes to creep back) jumps straight to the target;
-    // 8-60 ms errors are closed quickly (<= 24 frames per 2048-frame block); small ones (clock drift,
-    // timing jitter) only gently (<= 4 frames per block) so the pitch does not wobble.  An automatic
-    // buffer reduction ("glide") is followed at <= 0.2 % speed: inaudible, no jump.
-    let seam = false;
-    if(v.head === null || Math.abs(v.head - desired) > 2880){ v.head = desired; v.glide = false; seam = true; }
+    // Keeping devices aligned.  The playhead is never moved at a block boundary any more - every such move
+    // (the old <= 4 / <= 24 frames per block) is a small step in the waveform, heard as a tick on each
+    // block.  Instead this block is played a little faster or slower (<= 0.2 %, 3.5 cents: inaudible), so
+    // the sound stays continuous while the error closes.  A head more than 10 ms off (a main-thread stall,
+    // a new clock offset) jumps straight to the target once; that seam is faded (see `corr` below).  An
+    // automatic buffer reduction ("glide") is followed at the same 0.2 %, without the jump.
+    let seam = false, speed = 1;
+    const err = v.head === null ? Infinity : desired - v.head, ae = Math.abs(err);
+    if(ae > (v.glide ? 9600 : 480)){ v.head = desired; v.glide = false; seam = true; }
     else{
-      const err = desired - v.head, ae = Math.abs(err);
-      let lim = (ae > 384 ? 24 : 4) * scale;
-      if(v.glide){ lim = Math.min(lim, n * 0.002); if(ae < 48) v.glide = false; }
-      v.head += clamp(err * 0.045, -lim, lim);
+      if(v.glide && ae < 48) v.glide = false;
+      speed = 1 + clamp(err * 0.045 / (n * step), -0.002, 0.002);
     }
-    const head: number = v.head;
+    const head: number = v.head!, st = step * speed;
     const live = head >= anchorFrame;
     let missing = 0, corr = v.corr || 0, last = v.last || 0, gone = !!v.gone;
     const b = v.buf;
     for(let i = 0; i < n; i++){
-      const pos = head + i * step;
+      const pos = head + i * st;
       const s = sampleAt(v.ring, pos);
       const miss = s === null;
       if(miss && pos >= anchorFrame) missing++;
@@ -277,7 +305,7 @@ function processAudio(e: AudioEvent): void {
       if(!miss){ const a = val < 0 ? -val : val; if(a > pk) pk = a; }
     }
     v.corr = corr; v.last = last; v.gone = gone;
-    v.head = head + n * step;
+    v.head = head + n * st;
     if(missing > 0) missingAny = true;
     if(!live) allLive = false;
     if(missing >= n / 2) enough = false;
@@ -332,7 +360,7 @@ function openAudio(): void {
   try{ ctx = new AC({latencyHint: OUT_MODE, sampleRate: RATE}); }
   catch{ ctx = new AC({latencyHint: OUT_MODE}); }
   node = ctx.createScriptProcessor(outBufSize(), 0, 2); // legacy fallback: works over plain HTTP on LAN
-  lastPbt = null; underruns = []; outUnderruns = 0; limGain = 1;
+  lastPbt = null; underruns = []; outUnderruns = 0; limGain = 1; ctxMap = null; ctxMapMiss = 0; playClock = null;
   node.onaudioprocess = audioHandler;
   connectOutput();
   ctx.onstatechange = () => {
@@ -470,7 +498,7 @@ function openSocket(): void {
   socket = ws;
   ws.onopen = () => {
     if(socket !== ws || !session) return;
-    ws.send(JSON.stringify({type: 'join', pin: session.pin, role: session.role, device: deviceName(), kind: deviceKind()}));
+    ws.send(JSON.stringify({type: 'join', role: session.role, device: deviceName(), kind: deviceKind()}));
   };
   ws.onmessage = (ev: MessageEvent) => {
     if(socket !== ws) return;
@@ -479,14 +507,8 @@ function openSocket(): void {
     try{ m = JSON.parse(ev.data); }catch{ return; }
     if(m.type === 'error'){
       cleanUp();
-      const why = srv(m, 'message') || tr('配对码错误', 'Wrong pairing code');
-      const pinWrong = m.code === 'pin' || (!m.code && String(m.message || '').includes('配对码'));   // i18n-ok: an old server's Chinese-only message
-      if(pinWrong){ prefs.set('pin', ''); patch({pin: ''}); }  // forget a code the server rejects
-      // Only the wrong-PIN case needs the "check the code" advice; a lockout message stands on its own.
-      showEnd('bad', tr('连接被拒绝', 'Connection refused'), pinWrong
-        ? why + tr('。请核对电脑窗口里的配对码（只有用 --new-pin 启动时才会换新的）。',
-                   '. Check the pairing code in the PC window (it only changes when started with --new-pin).')
-        : why + tr('。', '.'));
+      const why = srv(m, 'message') || tr('服务拒绝了连接', 'The service refused the connection');
+      showEnd('bad', tr('连接被拒绝', 'Connection refused'), why + tr('。', '.'));
     }else if(m.type === 'hello') onHello(m);
     else if(m.type === 'sync') receiveSync(m as unknown as {id: number; t1: number; t2: number});
     else if(m.type === 'config') applyConfig(m);
@@ -498,14 +520,13 @@ function openSocket(): void {
 function onHello(m: Record<string, unknown>): void {
   resetClock();                // PC clock and frame counter are re-learned on every (re)connect
   hello = true; everConnected = true; retries = 0; phase = 'live';
-  if(session && /^\d{6}$/.test(session.pin)) prefs.set('pin', session.pin);   // next visit: no typing
   duplicates = Array.isArray(m.duplicates) ? m.duplicates.filter((x): x is string => typeof x === 'string') : [];
   serverVersion = typeof m.version === 'string' ? m.version : null;
   if(Array.isArray(m.join)) patch({join: (m.join as JoinItem[]).filter(j => j && typeof j.url === 'string')});
   if(m.config) applyConfig(m.config as Record<string, unknown>);
   if(syncTimer) clearInterval(syncTimer);
   for(let i = 0; i < 5; i++) setTimeout(askSync, i * 120);
-  syncTimer = setInterval(askSync, 3000);
+  syncTimer = setInterval(askSync, SYNC_EVERY_MS);
   refresh();
 }
 function scheduleRetry(): void {
@@ -534,15 +555,41 @@ function askSync(): void {
   socket.send(JSON.stringify({type: 'sync', id}));
   if(syncPending.size > 30) syncPending.clear();
 }
+// Clock offset to the PC.  A sample's error is at most half its round trip (the reply may have waited on one
+// leg only) plus the drift since it was taken (this device's clock and the PC's run up to ~100 ppm apart).
+// The reference is the sample of the last SYNC_WINDOW_MS with the smallest such bound: a quick round trip
+// stays the reference for a while, and is only replaced once it has aged more than a fresh sample is worth.
+// On Wi-Fi with power saving the PC -> phone leg often waits 100-300 ms for tens of seconds at a time:
+//  - the old estimate kept the best round trip ever and almost never moved again (clocks drift: devices slowly
+//    moved apart, ~20 ms per half hour);
+//  - a short "best of the last 20 s" window (briefly used) then only held delayed samples and moved the offset
+//    by 50-80 ms back and forth - devices kept going in and out of step.
+// The offset moves by at most SYNC_SLEW_MS per sample, which the playhead follows by its rate, never a jump.
+const SYNC_WINDOW_MS = 300000, SYNC_EVERY_MS = 1000, SYNC_DRIFT_MS_PER_S = 0.1, SYNC_SLEW_MS = 0.5;
+let syncSamples: {at: number; rtt: number; off: number}[] = [], syncCount = 0;
+let syncRef: {bound: number; at: number} | null = null;   // the sample the current offset is based on
 function receiveSync(m: {id: number; t1: number; t2: number}): void {
   const start = syncPending.get(m.id);
   if(start === undefined) return;
   syncPending.delete(m.id);
   const end = performance.now();
-  const rtt = (end - start) - (m.t2 - m.t1);
+  const rtt = Math.max(0, (end - start) - (m.t2 - m.t1));
   const candidate = ((m.t1 - start) + (m.t2 - end)) / 2;
-  if(offsetMs === null || rtt < bestRtt){ offsetMs = candidate; bestRtt = Math.max(0, rtt); }
-  else if(rtt < bestRtt + 20) offsetMs += (candidate - offsetMs) * 0.025;
+  syncSamples.push({at: end, rtt, off: candidate});
+  syncSamples = syncSamples.filter(s => end - s.at <= SYNC_WINDOW_MS);
+  syncCount++;
+  let best = syncSamples[0], bound = Infinity;
+  for(const s of syncSamples){
+    const b = s.rtt / 2 + SYNC_DRIFT_MS_PER_S * (end - s.at) / 1000;
+    if(b <= bound){ bound = b; best = s; }
+  }
+  bestRtt = best.rtt;
+  // Taken at once: the start-up burst, and a reference at least twice as accurate as the one the offset is
+  // based on (e.g. the first samples all came during a power-save stretch).  Otherwise: slewed.
+  const current = syncRef === null ? Infinity : syncRef.bound + SYNC_DRIFT_MS_PER_S * (end - syncRef.at) / 1000;
+  if(offsetMs === null || syncCount <= 5 || bound < current / 2) offsetMs = best.off;
+  else offsetMs += clamp(best.off - offsetMs, -SYNC_SLEW_MS, SYNC_SLEW_MS);
+  syncRef = {bound: best.rtt / 2, at: best.at};
 }
 function bufferAhead(): number | null {
   const v = voices[0];
@@ -748,15 +795,9 @@ function cleanUp(): void {
 }
 
 export function start(): void {
-  const pin = appStore.getState().pin.trim();
-  if(!/^\d{6}$/.test(pin)){
-    showEnd('warn', tr('需要配对码', 'Pairing code needed'), tr('请先输入电脑命令窗口里显示的 6 位配对码。', 'Enter the 6-digit pairing code shown in the PC\'s console window first.'));
-    patch({pinFocus: appStore.getState().pinFocus + 1});
-    return;
-  }
   resetAll();
   const role = selRole;
-  session = {pin, role};
+  session = {role};
   voices = channelsFor(role).map((ch, i) => ({ch, ring: rings[i], head: null, buf: null}));
   if(voices.length){
     try{ openAudio(); }
@@ -785,7 +826,6 @@ export function selectRole(role: Role): void {
   showTrim();
   refresh();
 }
-export function setPin(v: string): void { patch({pin: v.replace(/\D/g, '').slice(0, 6)}); }
 function jumpVoices(): void { voices.forEach(x => { x.head = null; }); }
 export function setDelay(v: number, snap: boolean): void {
   delayMs = clamp(Math.round(v / 10) * 10, 220, 1200);
@@ -837,7 +877,7 @@ export function speakerTest(side: 0 | 1): void {                // side 0 = phys
 }
 export function systemTest(index: 0 | 1): void {
   const ch = pairOf(currentRole())[index];
-  if(!running || !hello){ pairMsg(tr('请先输入配对码并点击“开始接收并播放”，再做系统声道测试。', 'Enter the pairing code and tap "Start playing" before the system channel test.')); return; }
+  if(!running || !hello){ pairMsg(tr('请先点击“开始接收并播放”，再做系统声道测试。', 'Tap "Start playing" before the system channel test.')); return; }
   if(!send({type: 'test', role: ch})){ pairMsg(tr('连接已断开，无法发送测试。', 'The connection is down; the test could not be sent.')); return; }
   const left = (ch === pairOf(currentRole())[0]) !== swapLR;
   pairMsg(tr(`已发送 ${roleName(ch)} ${ch} 测试音：应当只从设备【${left ? '左' : '右'}侧】发声，另一侧安静。`,
@@ -880,7 +920,7 @@ function onDeviceMsg(m: Record<string, unknown>): void {
   if(typeof m.role === 'string' && isRole(m.role) && m.role !== 'CONTROL') switchRole(m.role);
 }
 // A new role from the control panel: keep the running AudioContext (no new tap needed on iOS), rebuild
-// the voices and re-join with the new role, which re-runs the PIN check, duplicate hints and routing.
+// the voices and re-join with the new role, which re-runs the role check, duplicate hints and routing.
 function switchRole(role: Role): void {
   selRole = role; prefs.set('role', role); patch({role});
   if(!running || !session){ showTrim(); refresh(); return; }
@@ -971,14 +1011,13 @@ export function initEngine(): void {
   swapLR = prefs.get('swap.' + orientationKey(), prefs.get('swap', '0')) === '1';
   hpfOn = prefs.get('hpf', IS_MOBILE ? '1' : '0') === '1';     // default: on for phones/tablets only
   ceilPct = clamp(Number(prefs.get('ceil', IS_MOBILE ? '72' : '100')) || 100, 30, 100);
-  // Pairing code: a link like http://192.168.137.1:8765/#pin=123456 fills it in; otherwise reuse the last good one.
-  const hashPin = (location.hash.match(/(?:^#|&)pin=(\d{6})(?:&|$)/) || [])[1];
-  const savedPin = prefs.get('pin', '');
-  if(hashPin){ try{ history.replaceState(null, '', location.pathname + location.search); }catch{ /* ignore */ } }
+  // There is no pairing code any more: tidy away the #pin=... of an old join link, and the code an old page saved.
+  if(/(?:^#|&)pin=/.test(location.hash)){ try{ history.replaceState(null, '', location.pathname + location.search); }catch{ /* ignore */ } }
+  if(prefs.get('pin', '')) prefs.set('pin', '');
   const saved = prefs.get('fx', 'auto');
   fxPref = saved === 'full' || saved === 'lite' || saved === 'off' ? saved : 'auto';
   fxAuto = fxStartLevel();
-  patch({role: selRole, delayMs, swapLR, hpfOn, ceilPct, pin: hashPin || (/^\d{6}$/.test(savedPin) ? savedPin : '')});
+  patch({role: selRole, delayMs, swapLR, hpfOn, ceilPct});
   applyFx();
   setTimeout(fxProbe, 2500);
   setInterval(fxProbe, 15000);

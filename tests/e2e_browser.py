@@ -115,7 +115,7 @@ HOOK = """() => {
   window.cards = new Proxy({}, {get: (_, ch) => card(ch)});
   Object.defineProperty(window, 'slotEls', {configurable: true, get: () => sb.room.slotEls});
 
-  window.__cap = {on: false, l: [], r: [], wall: [], heads: []};
+  window.__cap = {on: false, l: [], r: [], wall: [], heads: [], pbt: []};
   const orig = eng.processAudio;
   eng.processAudio = function(e){
     orig(e);
@@ -125,6 +125,7 @@ HOOK = """() => {
     c.r.push(new Float32Array(e.outputBuffer.getChannelData(1)));
     c.wall.push(performance.timeOrigin + performance.now());
     c.heads.push(voices.map(v => v.head === null ? null : v.head - n * step));
+    c.pbt.push(e.playbackTime);
   };
   window.__b64 = (chunks) => {
     let n = 0; for(const c of chunks) n += c.length;
@@ -152,7 +153,7 @@ class Device:
         self.browser, self.bridge, self.name, self.role, self.ip = browser, bridge, name, role, ip
         self.errors, self.size, self.user_agent, self.locale = [], {"width": width, "height": height}, user_agent, locale
 
-    async def open(self, pin="123456", connect=True):
+    async def open(self, connect=True):
         kw = {"user_agent": self.user_agent} if self.user_agent else {}
         # the page follows the browser language: the Chinese checks below run with a Chinese browser
         self.ctx = await self.browser.new_context(viewport=self.size, locale=self.locale, **kw)
@@ -164,7 +165,6 @@ class Device:
         await self.page.goto(URL)
         await self.page.evaluate(HOOK)
         await self.page.click(f"label[for=r-{self.role}]")
-        await self.page.fill("#pin", pin)
         if connect:
             await self.page.click("#connect")
 
@@ -178,10 +178,10 @@ class Device:
         return await self.page.evaluate(js)
 
     async def capture(self, seconds):
-        await self.ev("()=>{const c=__cap;c.l=[];c.r=[];c.wall=[];c.heads=[];c.on=true}")
+        await self.ev("()=>{const c=__cap;c.l=[];c.r=[];c.wall=[];c.heads=[];c.pbt=[];c.on=true}")
         await asyncio.sleep(seconds)
         cap = await self.ev("""()=>{const c=__cap;c.on=false;
-          return {l:__b64(c.l), r:__b64(c.r), wall:c.wall, heads:c.heads, sr:ctx.sampleRate}}""")
+          return {l:__b64(c.l), r:__b64(c.r), wall:c.wall, heads:c.heads, pbt:c.pbt, n:(c.l[0]||[]).length, sr:ctx.sampleRate}}""")
         for k in ("l", "r"):
             cap[k] = np.frombuffer(base64.b64decode(cap[k]), dtype="<i2").astype(np.float64) / 32767.0
         return cap
@@ -207,6 +207,31 @@ def band(x, f, rate=RATE):
     sp = np.abs(np.fft.rfft(x * np.hanning(len(x))))
     k = int(round(f * len(x) / rate))
     return float(sp[max(0, k - 3):k + 4].max() / (sp.max() + 1e-12))
+
+
+def ticks(cap):
+    """Seams in a captured steady test tone (left output): places where its phase jumps or its level dips.
+    The playhead used to be moved by up to 4-24 frames at every block boundary: a phase jump of ~0.2 rad at
+    440 Hz, heard as a steady ticking.  Returns (seams made by the page, output dropouts): a seam right after
+    the audio callback came a whole buffer late (playbackTime skipped - the test machine was too busy and the
+    output had a gap anyway) is the playhead catching up with that dropout, not a tick of its own."""
+    x = np.asarray(cap["l"], dtype=np.float64)
+    n = len(x)
+    h = np.zeros(n)
+    h[0] = 1
+    h[1:(n + 1) // 2] = 2
+    if n % 2 == 0:
+        h[n // 2] = 1
+    an = np.fft.ifft(np.fft.fft(x) * h)
+    amp, dph = np.abs(an), np.angle(an[1:] * np.conj(an[:-1]))
+    bad = (np.abs(amp[1:] - np.median(amp)) > 0.1 * np.median(amp)) | (np.abs(dph - np.median(dph)) > 0.02)
+    bad[:4800] = bad[-4800:] = False                  # (analysis edges)
+    idx = np.flatnonzero(bad)
+    seams = [int(i) for k, i in enumerate(idx) if k == 0 or i - idx[k - 1] > 2048]
+    blk, pbt, sr_ = cap["n"], cap["pbt"], cap["sr"]
+    late = {k for k in range(1, len(pbt)) if pbt[k] - pbt[k - 1] > 1.5 * blk / sr_}
+    own = [i for i in seams if not ({i // blk, (i - 1) // blk, (i + 1) // blk} & late)]
+    return len(own), len(late)
 
 
 def frame_offset_ms(cap, voice=0):
@@ -237,7 +262,7 @@ async def all_playing(devs):
 # ----------------------------------------------------------------------------- scenario 1: real 4.0
 async def scenario_quad(browser):
     print("\n=== 场景 1：真实 4 声道输入（--demo4：FL 440 / FR 660 / SL 880 / SR 1320 Hz）===", flush=True)
-    b = srv.StereoBridge("123456", True, "quad")
+    b = srv.StereoBridge(True, "quad")
     await b.startup(None)
     fl = Device(browser, b, "iPhone", "FL", "10.1.0.1")
     fr = Device(browser, b, "Android", "FR", "10.1.0.2")
@@ -267,11 +292,22 @@ async def scenario_quad(browser):
                band(caps["rear"]["l"], 440), band(caps["rear"]["l"], 660), band(caps["rear"]["l"], 1320),
                band(caps["rear"]["r"], 440), band(caps["rear"]["r"], 660), band(caps["rear"]["r"], 880))
     check("四个声道之间没有串音（其它频率 < 3%）", leak < 0.03, f"max leak={leak:.4f}")
+    seams = {k: ticks(caps[k]) for k in caps}
+    # (a single, faded re-alignment after a disturbance on this busy test machine is allowed; the old page made
+    #  a seam on every few blocks - 8 / 2 / 2 in these 2.5 s)
+    check("播放连续：测试音没有跳变或掉音（没有“滴滴滴”）", sum(own for own, _ in seams.values()) <= 1,
+          "page seams / output dropouts: " + str(seams))
 
     o = {k: frame_offset_ms(c) for k, c in caps.items()}
     spread = max(o.values()) - min(o.values())
     check("三台设备同时播放同一时刻的音频（偏差 ≤ 10 ms）", spread <= 10.0,
           f"offsets(ms) FL={o['fl']:.1f} FR={o['fr']:.1f} REAR={o['rear']:.1f}  spread={spread:.1f}")
+
+    av_text = await ctl.ev("()=>document.getElementById('ctlAv').textContent")
+    av_hint = await ctl.ev("()=>document.getElementById('avHint').textContent")
+    want = b.av_sync()["ms"]
+    check("控制面板显示影音同步值（播放器音频需提前的毫秒数）并说明怎么设置",
+          av_text == f"{want} ms" and "VLC" in av_hint and f"{round(want / 50)} 次" in av_hint, f"{av_text} | {want} | {av_hint[:60]}")
 
     # ---- a main-thread stall (GC, background work) must not leave a device late for minutes
     await fl.ev("()=>{const t=performance.now();while(performance.now()-t<250){}}")
@@ -406,12 +442,6 @@ async def scenario_quad(browser):
     check("关闭自动缓冲后，同样的卡顿不再改动缓冲", b.settings.auto_buffer is False and b.settings.delay_ms == before,
           f"delay={b.settings.delay_ms}")
 
-    # ---- a wrong PIN is refused with a clear message
-    bad = Device(browser, b, "X", "FL", "10.1.0.9")
-    await bad.open(pin="999999")
-    await asyncio.sleep(1.0)
-    check("配对码错误时页面提示“连接被拒绝”", await bad.pill() == "连接被拒绝", await bad.text("#msg"))
-
     # ---- reconnect: drop the tablet's connection, it must come back by itself
     for p in list(b.clients):
         if p.role == "REAR":
@@ -424,9 +454,9 @@ async def scenario_quad(browser):
 
     print("    diag: queue drops/glitches per device:",
           [(p.role, p.dropped, p.glitches) for p in b.clients], "auto_raises", b.auto_raises, flush=True)
-    errs = {d.name: d.errors for d in devs + [ctl, bad] if d.errors}
+    errs = {d.name: d.errors for d in devs + [ctl] if d.errors}
     check("四个页面没有 JavaScript 错误", not errs, str(errs)[:200])
-    for d in devs + [ctl, bad]:
+    for d in devs + [ctl]:
         await d.ctx.close()
     await b.cleanup(None)
 
@@ -442,7 +472,7 @@ async def _is(dev, text):
 # ----------------------------------------------------------------------------- scenario 2: plain stereo
 async def scenario_stereo(browser):
     print("\n=== 场景 2：电脑只输出普通立体声（--demo）===", flush=True)
-    b = srv.StereoBridge("123456", True, "stereo")
+    b = srv.StereoBridge(True, "stereo")
     await b.startup(None)
     b.settings.auto_buffer = False
     fl = Device(browser, b, "iPhone", "FL", "10.2.0.1")
@@ -601,7 +631,7 @@ class Demo51(srv.StereoBridge):
 
 async def scenario_sub_english(browser):
     print("\n=== 场景 3：5.1 输入 + 低音炮 LFE；英文界面 ===", flush=True)
-    b = Demo51("123456", True, "stereo")
+    b = Demo51(True, "stereo")
     await b.startup(None)
     b.settings.auto_buffer = False
     fl = Device(browser, b, "Pixel", "FL", "10.3.0.1", locale="en-US")
@@ -613,11 +643,10 @@ async def scenario_sub_english(browser):
     check("英文浏览器自动显示英文界面（状态“Playing”），中文浏览器仍是中文", ok,
           f"{await fl.pill()} / {await sub.pill()}")
     texts = await fl.ev("()=>({lede: document.querySelector('.lede').textContent, btn: $('connect').textContent,"
-                        " lang: document.documentElement.lang, sw: $('langBtn').textContent,"
-                        " ph: $('pin').placeholder})")
-    check("英文界面：静态文字、按钮、占位符和 html lang 都是英文，切换按钮显示“中文”",
+                        " lang: document.documentElement.lang, sw: $('langBtn').textContent})")
+    check("英文界面：静态文字、按钮和 html lang 都是英文，切换按钮显示“中文”",
           texts["lede"].startswith("Turn phones") and texts["btn"] == "Stop" and texts["lang"] == "en"
-          and texts["sw"] == "中文" and texts["ph"].startswith("6 digits"), str(texts)[:200])
+          and texts["sw"] == "中文", str(texts)[:200])
     has_cjk = await ctl.ev("""()=>{const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const out=[]; let n; while((n=w.nextNode())){ const el=n.parentElement;
           if(!el || el.closest('[hidden],script,style,#langBtn') || !el.getClientRects().length) continue;
@@ -691,7 +720,7 @@ async def scenario_sub_english(browser):
 # ----------------------------------------------------------------------------- scenario 4: front pair, room view
 async def scenario_room(browser):
     print("\n=== 场景 4：前置立体声 FL+FR + 控制面板房间布局（拖动换声道、交换左右、定位）===", flush=True)
-    b = srv.StereoBridge("123456", True, "quad")
+    b = srv.StereoBridge(True, "quad")
     await b.startup(None)
     b.settings.auto_buffer = False
     front = Device(browser, b, "Laptop", "FRONT", "10.4.0.1", 900, 1200)
@@ -790,7 +819,7 @@ TABLET_UA = "Mozilla/5.0 (Linux; Android 13; MatePad Pro) AppleWebKit/537.36 (KH
 
 async def scenario_perf(browser):
     print("\n=== 场景 5：平板性能自适应（精简动画、播放时关闭动画、输出缓冲自动加大）===", flush=True)
-    b = srv.StereoBridge("123456", True, "quad")
+    b = srv.StereoBridge(True, "quad")
     await b.startup(None)
     b.settings.auto_buffer = False
     tab = Device(browser, b, "MatePad", "REAR", "10.5.0.1", 1024, 768, user_agent=TABLET_UA)

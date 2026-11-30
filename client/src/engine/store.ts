@@ -27,6 +27,8 @@ export interface CtlState {
   calibration?: {status?: string; message?: string; message_en?: string; detail?: {offsets_ms?: Record<string, number>}};
   demo?: boolean;
   auto?: {raises?: number; lowers?: number; note?: string; note_en?: string};
+  /** A/V sync: how much later than the PC's picture the devices sound (= how far a player must advance its audio). */
+  av?: {ms?: number; buffer?: number; trim?: number; capture?: number; measured?: number | null; calibrated?: boolean};
 }
 export interface JoinItem { url: string; rows?: string[] }
 export interface Status { cls: 'idle' | 'ok' | 'warn' | 'bad'; label: string; hint: string; code: string }
@@ -40,7 +42,6 @@ export interface DesktopState {
   phase: 'starting' | 'running' | 'failed' | 'stopped';
   managed: boolean;            // false: a service that was already running, not started by this app
   port: number;
-  pin: string | null;
   error: string | null;
   log: string[];
 }
@@ -48,8 +49,6 @@ export interface DesktopState {
 export interface AppState {
   theme: Theme;
   role: Role;                  // chosen in the picker
-  pin: string;
-  pinFocus: number;            // bumped when the pairing code field should take the focus
   running: boolean;
   sessionRole: Role | null;    // the role of the running session (the picker is locked meanwhile)
   status: Status;
@@ -77,8 +76,6 @@ export interface AppState {
 export const appStore = createStore<AppState>(() => ({
   theme: 'auto',
   role: 'FL',
-  pin: '',
-  pinFocus: 0,
   running: false,
   sessionRole: null,
   status: {cls: 'idle', label: '', hint: '', code: 'idle'},

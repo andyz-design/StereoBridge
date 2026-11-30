@@ -117,6 +117,9 @@ function SyncCard() {
       Object.entries(cal.detail.offsets_ms).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v} ms`).join(tr('，', ', ')) + tr('。', '.');
   }
   const busy = !!cal && cal.status === 'running';
+  const av = useApp(s => s.ctl && s.ctl.av);
+  const avMs = av && typeof av.ms === 'number' ? av.ms : null;
+  const presses = avMs === null ? 0 : Math.round(avMs / 50);
   return (
     <div className="card ctl-shared">
       <div className="card-head"><h2>{tr('同步与测试', 'Sync and test')}</h2></div>
@@ -124,10 +127,20 @@ function SyncCard() {
       <Range id="ctlDelay" min={220} max={1200} step={10} value={delayMs} onInput={(v) => setDelay(v, false)} />
       <label className="sw-row">
         <span className="sw-text">{tr('自动缓冲', 'Automatic buffer')}
-          <span className="sw-state">{tr('持续卡顿时自动加大；网络稳定 1 分钟后平滑降回你设定的值', 'Raised on repeated dropouts; glides back to your value after a stable minute')}</span></span>
+          <span className="sw-state">{tr('持续卡顿时自动加大；网络稳定半分钟后平滑降回你设定的值', 'Raised on repeated dropouts; glides back to your value after 30 stable seconds')}</span></span>
         <Switch id="ctlAuto" checked={autoBuf} remote onChange={(v) => send({type: 'set', auto: v})} />
       </label>
       <p id="autoNote" className="status-line" role="status">{auto ? srv(auto, 'note') : ''}</p>
+      <div className="sep" />
+      <div className="row"><label htmlFor="ctlAv">{tr('影音同步：播放器音频提前', 'A/V sync: advance the player\'s audio by')}</label>
+        <output id="ctlAv">{avMs === null ? '—' : avMs + ' ms'}</output></div>
+      <p id="avHint" className="hint">
+        {av && av.calibrated
+          ? tr('已按麦克风校准实测。', 'Measured by the microphone calibration. ')
+          : tr('估算值（未做麦克风校准）；运行一次“自动校准”会更准。', 'Estimate (no microphone calibration yet); run Auto calibrate once for a measured value. ')}
+        {tr(`看电影时，设备比电脑画面晚这么多出声。在播放器里把音频提前这个值，声画就能对上：VLC 按 J 键约 ${presses} 次（每次提前 50 ms）；其他播放器在“音频延迟 / 音频同步”里填 −${avMs ?? 0} ms。调整共享缓冲后，这个数会跟着变。网页视频无法调整，只能调小共享缓冲。`,
+            `When watching a film, the devices sound this much later than the PC's picture. Advance the player's audio by this much and picture and sound line up: in VLC press J about ${presses} times (50 ms each); other players: enter −${avMs ?? 0} ms under "audio delay / audio sync". It follows the shared buffer when you change it. Video in a web page cannot be adjusted - only a smaller shared buffer helps there.`)}
+      </p>
       <div className="sep" />
       <div className="btns">
         <button type="button" className="btn" id="ctlTestAll" onClick={() => send({type: 'test', role: 'ALL'})}><Icon id="i-wave" />{tr('依次测试所有声道', 'Test every channel in turn')}</button>
@@ -141,11 +154,11 @@ function SyncCard() {
   );
 }
 
-// "Scan to join": QR codes come from the service (it knows the PC's LAN addresses and the PIN; only an
-// authenticated panel receives them).  Drawn as SVG - no network needed.
+// "Scan to join": QR codes come from the service (it knows the PC's LAN addresses; only the control
+// panel receives them).  Drawn as SVG - no network needed.
 export function JoinCard() {
   const tr = useTr();
-  const join = useApp(s => s.join), pin = useApp(s => s.pin);
+  const join = useApp(s => s.join);
   if(!join.length) return <div id="joinCard" className="card join-card" hidden />;
   const rows = Array.isArray(join[0].rows) ? join[0].rows : [];
   const q = 4, size = rows.length + 2 * q;
@@ -153,13 +166,13 @@ export function JoinCard() {
   rows.forEach((r, y) => { for(let x = 0; x < r.length; x++) if(r[x] === '1') d += `M${x + q} ${y + q}h1v1h-1z`; });
   return (
     <div id="joinCard" className="card join-card">
-      <div className="card-head"><h2>{tr('扫码加入', 'Scan to join')}</h2>{/^\d{6}$/.test(pin) && <span className="aux num">{tr('配对码 ', 'Pairing code ') + pin}</span>}</div>
+      <div className="card-head"><h2>{tr('扫码加入', 'Scan to join')}</h2></div>
       <div className="join-body">
-        <svg id="joinQr" className="join-qr" role="img" viewBox={`0 0 ${size} ${size}`} aria-label={tr('加入链接的二维码（已包含配对码）', 'QR code of the join link (pairing code included)')}>
+        <svg id="joinQr" className="join-qr" role="img" viewBox={`0 0 ${size} ${size}`} aria-label={tr('加入链接的二维码', 'QR code of the join link')}>
           <rect width={size} height={size} fill="#fff" /><path d={d} fill="#111" />
         </svg>
-        <p className="body">{tr('用手机相机扫描二维码，直接打开播放页面，配对码已自动填好，只需选角色并点开始。',
-                                'Scan the QR code with a phone camera: it opens the player page with the pairing code filled in - just pick a role and tap Start.')}</p>
+        <p className="body">{tr('用手机相机扫描二维码，直接打开播放页面，选好角色点开始即可，不需要配对码。',
+                                'Scan the QR code with a phone camera: it opens the player page - just pick a role and tap Start, no pairing code needed.')}</p>
       </div>
       <ul id="joinList" className="join-list">
         {join.map((j, i) => <li key={i}>{(i === 0 ? tr('二维码地址：', 'QR code address: ') : tr('其他网卡：', 'Other adapters: ')) + j.url.split('#')[0]}</li>)}

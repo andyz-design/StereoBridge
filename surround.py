@@ -422,6 +422,113 @@ class Declicker:
 
 
 # --------------------------------------------------------------------------------------
+# Elastic capture buffer:  sound-card clock  ->  PC clock, without holes or drops
+# --------------------------------------------------------------------------------------
+def _sinc_table(half: int, phases: int, beta: float) -> tuple[np.ndarray, np.ndarray]:
+    """Kaiser-windowed sinc interpolation weights, one row per fractional offset p / phases.
+
+    Returns (table (phases + 1, 2 * half), tap offsets -half+1 .. half relative to the sample at or before the
+    wanted point).  Row 0 is exactly [0 .. 1 .. 0]: an integer position is copied bit for bit.  With half = 8
+    and beta = 6 the response is flat within 0.01 dB up to 18 kHz at every offset, so the tiny, slowly moving
+    rate corrections below leave the sound untouched."""
+    taps = np.arange(-half + 1, half + 1, dtype=np.float64)
+    mu = np.arange(phases + 1, dtype=np.float64)[:, None] / phases
+    x = taps[None, :] - mu
+    window = np.i0(beta * np.sqrt(np.clip(1.0 - (x / half) ** 2, 0.0, None))) / np.i0(beta)
+    w = np.sinc(x) * window
+    w /= w.sum(axis=1, keepdims=True)                   # unity gain at DC for every offset
+    return w, taps.astype(np.int64)
+
+
+class ElasticBuffer:
+    """Sample FIFO between the loopback reader (paced by the sound card's crystal) and the 20 ms block pacer
+    (paced by the PC's clock).
+
+    The two clocks never run at exactly the same speed (typically 10-200 ppm apart) and Windows hands audio
+    over with a few ms of jitter, more when the PC is busy.  The old pacer bridged that with whole 20 ms
+    blocks: a block that was 12 ms late was replaced by silence, and once 5 blocks had piled up the oldest
+    was thrown away.  Every one of those is an audible "tick" on every device, and the pile-up added up to
+    80 ms of latency that never went away.
+
+    Here the reader's audio goes into one continuous FIFO.  The pacer takes exactly `n` frames per block,
+    reading the FIFO at a rate that is nudged by at most `max_adjust` (0.2 % = 3.5 cents, inaudible) so that
+    the fill level stays at `target`: drift is absorbed smoothly, and the latency stays small and constant.
+    Only a burst far above the target (after the PC stalled) is cut back at once, as a single seam."""
+
+    def __init__(self, channels: int, target: int, rate: int = RATE, max_adjust: float = 0.002,
+                 gain: float = 0.1, smooth: float = 0.05, max_excess: int | None = None,
+                 half: int = 8, phases: int = 1024, beta: float = 6.0):
+        self.channels = channels
+        self.target = int(target)                   # frames buffered ahead of the read position before a pull
+        self.rate = rate
+        self.max_adjust = max_adjust
+        self.gain = gain                            # rate change per second of fill error (0.1: 10 ms -> 0.1 %)
+        self.smooth = smooth                        # per-block smoothing of the measured fill level
+        self.max_excess = int(max_excess if max_excess is not None else 0.1 * rate)
+        self.half = half
+        self.phases = phases
+        self.table, self.taps = _sinc_table(half, phases, beta)
+        self.reset()
+
+    def reset(self) -> None:
+        """Empty, with `half - 1` frames of silence as the interpolator's history."""
+        self.buf = np.zeros((self.half - 1, self.channels), dtype=np.float32)
+        self.pos = float(self.half - 1)             # read position, an index into buf (fractional)
+        self.ratio = 1.0
+        self.level: float | None = None             # smoothed fill level, frames
+
+    @property
+    def fill(self) -> float:
+        """Frames buffered ahead of the read position."""
+        return len(self.buf) - self.pos
+
+    def push(self, block: np.ndarray) -> None:
+        block = np.asarray(block, dtype=np.float32).reshape(-1, self.channels)
+        if len(block):
+            self.buf = np.concatenate((self.buf, block))
+
+    def pull(self, n: int) -> tuple[np.ndarray, bool] | None:
+        """(n frames, skipped) or None when not enough audio is buffered yet (nothing is consumed then).
+        skipped: a burst far above the target was cut back, so this block does not continue the last one."""
+        skipped = False
+        if self.fill - self.target > self.max_excess:
+            self.pos += float(int(self.fill - self.target))
+            self.level = None
+            skipped = True
+        fill = self.fill
+        level = fill if self.level is None else self.level + (fill - self.level) * self.smooth
+        error_s = (level - self.target) / self.rate
+        ratio = 1.0 + max(-self.max_adjust, min(self.max_adjust, error_s * self.gain))
+        last = self.pos + ratio * (n - 1)
+        if int(last) + self.half >= len(self.buf):
+            return None
+        self.level, self.ratio = level, ratio
+        p = self.pos + ratio * np.arange(n, dtype=np.float64)
+        base = np.floor(p)
+        phase = np.rint((p - base) * self.phases).astype(np.int64)
+        idx = base.astype(np.int64)[:, None] + self.taps[None, :]
+        out = np.einsum("nt,ntc->nc", self.table[phase], self.buf[idx], dtype=np.float64).astype(np.float32)
+        self.pos += ratio * n
+        drop = int(self.pos) - (self.half - 1)      # keep `half - 1` frames of history for the next block
+        if drop > 0:
+            self.buf = self.buf[drop:]
+            self.pos -= drop
+        return out, skipped
+
+    def flush(self, n: int, fade: int = 192) -> np.ndarray:
+        """Underrun: whatever is left, faded out (no click), padded with silence to n frames.  Then empty."""
+        out = np.zeros((n, self.channels), dtype=np.float32)
+        rest = self.buf[int(round(self.pos)):][:n]
+        k = len(rest)
+        if k:
+            out[:k] = rest
+            f = min(k, fade)
+            out[k - f:k] *= (0.5 * (1.0 + np.cos(np.pi * (np.arange(1, f + 1) / f))))[:, None].astype(np.float32)
+        self.reset()
+        return out
+
+
+# --------------------------------------------------------------------------------------
 # Packing
 # --------------------------------------------------------------------------------------
 def pack_roles(four: np.ndarray, first_frame: int, first_ms: float, roles=None) -> dict[str, bytes]:

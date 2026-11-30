@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import hmac
 import ipaddress
 import json
 import locale
@@ -25,7 +24,6 @@ import math
 import os
 import queue
 import re
-import secrets
 import socket
 import struct
 import sys
@@ -46,14 +44,13 @@ APP_VERSION = "4.3.0"           # keep in sync with APP_VERSION in web/index.htm
 RATE = sr.RATE
 CHUNK = 960                     # 20 ms at 48 kHz
 FROZEN = bool(getattr(sys, "frozen", False))              # running as the packaged StereoBridge.exe
-# Bundled, read-only resources (web page) vs. files that must survive restarts (PIN, settings):
+# Bundled, read-only resources (web page) vs. files that must survive restarts (settings):
 # a one-file executable unpacks itself to a temporary folder that is deleted on exit, so the
 # persistent files live next to the .exe instead.
 RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 APP_DIR = Path(sys.executable).parent if FROZEN else Path(__file__).parent
 WEB_DIR = RESOURCE_DIR / "web"
 SETTINGS_FILE = APP_DIR / "stereobridge-settings.json"
-PIN_FILE = APP_DIR / "stereobridge-pin.txt"
 SETTINGS_VERSION = 2            # v2: devices compensate their own output latency (see web/index.html)
 
 # ---------------------------------------------------------------------------- console language
@@ -157,28 +154,6 @@ def _dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
-def choose_pin(explicit: str | None, renew: bool, path: Path | None) -> str:
-    """Pairing code: --pin wins; otherwise reuse the saved one (so phones do not need a new code at
-    every restart); --new-pin or a missing/corrupt file makes a fresh random one and saves it."""
-    if explicit is not None:
-        if not re.fullmatch(r"\d{6}", explicit):
-            raise SystemExit("--pin must be exactly 6 digits, e.g. --pin 123456")
-        return explicit
-    if path is not None and not renew:
-        try:
-            saved = path.read_text("utf-8").strip()
-        except OSError:
-            saved = ""
-        if re.fullmatch(r"\d{6}", saved):
-            return saved
-    pin = f"{secrets.randbelow(1_000_000):06d}"
-    if path is not None:
-        try:
-            path.write_text(pin + "\n", "utf-8")
-        except OSError:
-            pass
-    return pin
-
 # Per-client send queue: 50 packets x 20 ms = 1 s of audio. The old 8 packets
 # (160 ms) were shorter than the phone's 450 ms buffer, so any Wi-Fi hiccup
 # longer than 160 ms dropped audio even though the phone had room to absorb it.
@@ -187,17 +162,14 @@ QUEUE_PACKETS = 50
 # fewer wake-ups on the phone).  The web page already accepts any whole number of frames per packet.
 MAX_COALESCE = 10
 
-# Automatic buffer: raise after repeated underruns (unchanged), and - new - glide back down towards
-# the value the user chose once every device has played without a glitch for STABLE_S seconds.
-STABLE_S = 60.0
+# Automatic buffer: raise after repeated underruns, and glide back down towards the value the user chose
+# once every device has played without a glitch for STABLE_S seconds.  Each 50 ms step takes the devices
+# ~25 s to glide through (0.2 % speed), so LOWER_GAP_S is just above that.  (It used to take 60 s + 45 s per
+# step: after a few raises the buffer - and the latency - practically never came back down.)
+STABLE_S = 30.0
 LOWER_STEP_MS = 50
-LOWER_GAP_S = 45.0
+LOWER_GAP_S = 30.0
 SAVE_DELAY_S = 0.8              # settings are written at most this often (slider drags send ~12 msg/s)
-
-# PIN brute-force protection: after MAX_PIN_FAILURES wrong pairing attempts from
-# one IP within PIN_WINDOW_S seconds, that IP is refused until the window passes.
-MAX_PIN_FAILURES = 5
-PIN_WINDOW_S = 60.0
 
 DELAY_MIN, DELAY_MAX = 220, 1200       # shared playback buffer, ms (same for every device)
 TRIM_LIMIT = 300                       # per-channel compensation, +/- ms
@@ -205,8 +177,26 @@ GAIN_MAX = 1.5
 VALID_ROLES = ("FL", "FR", "FRONT", "FC", "LFE", "SL", "SR", "REAR", "CONTROL")
 PAIRS = {"FRONT": ("FL", "FR"), "REAR": ("SL", "SR")}     # one device playing two channels as a stereo pair
 DEVICE_KINDS = ("phone", "tablet", "desktop")
-JITTER_WAIT_S = 0.012          # how long a late Windows block is waited for before silence is inserted
-READER_REST_S = 0.008          # the loopback reader rests this long after a block that it had to wait for
+# Capture -> pacer elastic buffer (surround.ElasticBuffer).  Audio Windows has delivered waits this long in
+# front of the pacer: enough to ride out the 10 ms packets and a few ms of scheduling jitter without waiting.
+ELASTIC_TARGET_S = 0.03
+# A late Windows packet is waited for up to this long past the block's deadline.  Waiting costs nothing
+# audible: the block keeps its deadline timestamp and every device has >= 220 ms of buffer.  Inserting
+# silence instead (the old 12 ms limit) put a 20 ms hole - a "tick" - into every device's sound.
+LATE_WAIT_S = 0.05             # (> SoundCard's 40 ms before it fills a silent Windows with zeros)
+STALL_S = 0.1                  # the pacer itself was this late: skip ahead instead of bursting to catch up
+READER_REST_S = 0.008          # longest rest of the loopback reader after a packet that it had to wait for
+# Glitches reported by a device in its first seconds (clock sync still converging) or right after the PC's
+# own stream was interrupted (default device changed, capture reopened) say nothing about the network: they
+# must not raise the shared buffer - and with it the latency - of every device.
+JOIN_GRACE_S = 8.0
+STREAM_GRACE_S = 5.0
+REOPEN_WAIT_S = 0.3            # after the default device changed: silence for this long, then reopen
+# A/V sync.  The PC's screen shows a frame at the moment its sound reaches Windows; the devices play that
+# sound (shared buffer + channel offset + capture time) later.  Video players can play their audio that much
+# earlier (VLC: J key, 50 ms per press), which puts picture and sound back together.
+MIC_INPUT_MS = 10.0            # typical Windows shared-mode microphone latency, part of every calibration reading
+AV_EXTRA_LIMIT = 500.0         # a calibration result beyond this is not believed
 DIAG_KEYS = ("sr", "buf", "under", "fx", "ver", "ceil", "mode")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
 
@@ -234,6 +224,10 @@ class Settings:
         self.master = 1.0              # master volume: multiplies every channel, keeps their balance
         self.master_mute = False
         self.bass_redirect = True      # subwoofer also plays the main channels' bass below 120 Hz
+        # Measured by the microphone calibration: how much later than their nominal moment (shared buffer +
+        # channel offset) the devices really sound, on average.  None until a calibration has run.  Only the
+        # server sets it (see run_calibration); it is not a setting the panel can send.
+        self.av_extra_ms: float | None = None
         self.loaded_version: int | None = None     # None = no settings file was found
         self.load()
 
@@ -241,7 +235,8 @@ class Settings:
         return {"version": SETTINGS_VERSION, "delay_ms": self.delay_ms, "delay_base_ms": self.delay_base,
                 "auto_buffer": self.auto_buffer,
                 "gain": dict(self.gain), "mute": dict(self.mute), "trim": dict(self.trim),
-                "master": self.master, "master_mute": self.master_mute, "bass_redirect": self.bass_redirect}
+                "master": self.master, "master_mute": self.master_mute, "bass_redirect": self.bass_redirect,
+                "av_extra_ms": self.av_extra_ms}
 
     def load(self) -> None:
         if not self.path or not self.path.exists():
@@ -254,6 +249,9 @@ class Settings:
             v = data.get("version", 1)
             self.loaded_version = v if isinstance(v, int) else 1
             self.apply(data)
+            extra = _num(data.get("av_extra_ms"), -AV_EXTRA_LIMIT, AV_EXTRA_LIMIT)
+            if extra is not None:
+                self.av_extra_ms = round(extra, 1)
 
     def save(self) -> None:
         self.write(self.to_dict())
@@ -346,6 +344,7 @@ class Peer:
     swap: bool | None = None           # stereo-pair devices: left/right swapped on the device
     diag: dict | None = None           # the page's audio output: sample rate, buffer, underruns, effects level
     last_stats: float = 0.0
+    joined: float = field(default_factory=time.monotonic)
 
     @property
     def is_control(self) -> bool:
@@ -390,10 +389,9 @@ def join_qr(urls: list[str]) -> list[dict]:
 
 
 class StereoBridge:
-    def __init__(self, pin: str, demo: bool, demo_kind: str = "stereo",
+    def __init__(self, demo: bool, demo_kind: str = "stereo",
                  settings_path: Path | None = None, renderer: sr.SpatialRenderer | None = None,
                  join_urls: list[str] | None = None):
-        self.pin = pin
         self.demo = demo
         self.demo_kind = demo_kind
         self.settings = Settings(settings_path)
@@ -408,9 +406,12 @@ class StereoBridge:
         self.error: str | None = None
         self.frames_sent = 0
         self.frame_cursor = 0
-        self.pin_failures: dict[str, deque[float]] = {}
         self.next_id = 1
         self.clock = sr.ClockMap()
+        self.timeline_end: float | None = None     # audio_clock() time of the next frame (frame_cursor) to send
+        self.stream_down = False                   # the capture is being reopened: devices get no audio
+        self.glitch_quiet_until = 0.0              # time.monotonic(): device glitches before this are ignored
+        self.capture_lag_ms = 0.0                  # Windows played it -> its block is sent (0 for the demo tones)
         self.inj_lock = threading.Lock()
         self.injections: list[Injection] = []
         self.levels = np.zeros(len(ALL_ROLES), dtype=np.float64)
@@ -439,29 +440,15 @@ class StereoBridge:
             self.cal["message_en"] = ("Upgraded: devices now compensate their own audio output latency "
                                       "(including Bluetooth headphones/speakers). The saved channel compensation "
                                       "was measured by the old version - please run Auto calibrate once more.")
+        s = self.settings
+        if s.auto_buffer and s.delay_ms > s.delay_base:
+            # Automatic raises answered the network of an earlier session.  They used to be saved and kept,
+            # so the shared buffer (= the delay of every device) only ever grew from one start to the next.
+            s.delay_ms = s.delay_base
         self.calibrating = False
         self.join = join_qr(join_urls or [])
         self.started_at = time.monotonic()
         self._save_handle: asyncio.TimerHandle | None = None
-
-    # ------------------------------------------------------------------ PIN limiter
-    def pin_lockout(self, ip: str) -> float:
-        """Seconds until `ip` may try a PIN again; 0 means it may try now."""
-        fails = self.pin_failures.get(ip)
-        if not fails:
-            return 0.0
-        now = time.monotonic()
-        while fails and now - fails[0] > PIN_WINDOW_S:
-            fails.popleft()
-        if not fails:
-            del self.pin_failures[ip]
-            return 0.0
-        if len(fails) >= MAX_PIN_FAILURES:
-            return PIN_WINDOW_S - (now - fails[0])
-        return 0.0
-
-    def record_pin_failure(self, ip: str) -> None:
-        self.pin_failures.setdefault(ip, deque()).append(time.monotonic())
 
     # ------------------------------------------------------------------ audio pipeline (capture thread)
     def refresh_gain_vec(self) -> None:
@@ -642,121 +629,185 @@ class StereoBridge:
                 print(T(f"[AUDIO] {reason}；正在自动重新连接系统声音…",
                         f"[AUDIO] {reason}; reconnecting to the system sound…"), flush=True)
                 last = reason
-            self.stop_flag.wait(self.RETRY_S)
+            if self.error is None:
+                # Only the default device changed: the devices keep getting silence on the same timeline
+                # and the new device is opened right away (it used to be 2 s without any audio at all).
+                self.idle_stream(REOPEN_WAIT_S)
+            else:
+                self.stream_down = True
+                self.stop_flag.wait(self.RETRY_S)
 
     RETRY_S = 2.0
+
+    def timeline_start(self) -> float:
+        """Start time (audio_clock) of the next block of a (re)started stream.
+
+        Frame index and timestamp stay on one straight line across a reopened capture: the frame index
+        advances by the time that passed.  The devices then simply see a gap of silence, instead of a jump
+        of the timestamps against the frame index - which they only accept after half a second of
+        "dropouts" (each of which pushed the shared buffer up) and a re-learned, re-aligned playhead."""
+        now = audio_clock()
+        end = self.timeline_end
+        if end is None:
+            return now
+        if end >= now:
+            return end
+        self.frame_cursor += int(round((now - end) * RATE))
+        self.timeline_end = now
+        return now
+
+    def idle_stream(self, seconds: float) -> None:
+        """Silence on the stream's own timeline for `seconds` (while the capture is being reopened)."""
+        silence = np.zeros((CHUNK, max(1, self.source.channels)), dtype=np.float32)
+        start = self.timeline_start()
+        next_deadline, end = start, start + seconds
+        while not self.stop_flag.is_set() and next_deadline < end:
+            next_deadline += CHUNK / RATE
+            self.push_samples(silence, (next_deadline - CHUNK / RATE) * 1000, next_deadline - start < 0.03)
+            self.timeline_end = next_deadline
+            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
 
     def paced_loop(self, recorder, count: int, device_changed=None) -> None:
         """Turn the recorder into a steady stream of exactly one 20 ms block per 20 ms.
 
-        WASAPI loopback delivers nothing while Windows is silent, so calling record() directly
-        would stall the stream: the frame-index/time relation the phones rely on would break, and
-        the test tones and calibration clicks (which are mixed into this stream) could never be
-        heard unless the PC happened to be playing something.  A reader thread collects what
-        Windows delivers; this loop emits one block per tick and uses silence when none arrived.
+        WASAPI loopback delivers audio on the sound card's clock, in ~10 ms packets that come a few ms early or
+        late (more when the PC is busy), and nothing at all while Windows is silent (SoundCard then fills in
+        zeros after ~40 ms).  The devices need one block per 20 ms on the PC's clock, with frame index and
+        timestamp on one straight line.  A reader thread collects what Windows delivers; an elastic buffer
+        (surround.ElasticBuffer) absorbs the jitter and the drift between the two clocks without ever
+        inserting or dropping a block; this loop takes one block per tick and plays silence only while there
+        really is no audio - which also keeps test tones and calibration clicks (mixed into this stream)
+        audible while the PC is silent.
         """
-        blocks: queue.Queue = queue.Queue(maxsize=64)
+        blocks: queue.Queue = queue.Queue(maxsize=512)
         failure: list[BaseException] = []
         quit_reader = threading.Event()
+        rest = reader_rest(recorder)
+        packet_ms = 1000.0 * device_period(recorder)
 
         def reader() -> None:
             boost_audio_thread()
             try:
                 while not self.stop_flag.is_set() and not quit_reader.is_set():
                     asked = audio_clock()
-                    audio = recorder.record(numframes=CHUNK)
+                    # numframes=None: every packet as soon as Windows has it (~10 ms), instead of waiting
+                    # until a whole 20 ms block is complete - less latency, steadier fill level.
+                    audio = recorder.record(numframes=None)
                     waited = audio_clock() - asked
                     if audio is None or len(audio) == 0:
+                        time.sleep(0.001)
                         continue
                     try:
                         blocks.put_nowait(np.asarray(audio, dtype=np.float32))
                     except queue.Full:
-                        pass                                  # consumer is far behind: drop
-                    if waited > 0.002:
-                        # record() polls the sound card about once per millisecond until the block is
-                        # complete.  It had to wait, so we are level with the sound card, and what is
-                        # left over is less than one 10 ms device period: the next block cannot be
-                        # complete for another 10 ms.  Rest through most of that instead of polling.
-                        time.sleep(READER_REST_S)
+                        pass                                  # the pacer is seconds behind: drop
+                    if waited > 0.002 and rest:
+                        # record() polls the sound card about once per millisecond.  It had to wait, so we
+                        # are level with the sound card and the next packet is a whole device period away:
+                        # rest through half of it instead of polling.
+                        time.sleep(rest)
             except BaseException as exc:                      # noqa: BLE001 - reported by the main loop
                 failure.append(exc)
 
         thread = threading.Thread(target=reader, daemon=True, name="LoopbackReader")
         thread.start()
+        elastic = sr.ElasticBuffer(count, int(ELASTIC_TARGET_S * RATE))
         silence = np.zeros((CHUNK, count), dtype=np.float32)
-        prev_real: list[bool | None] = [None]
-        # hiccups: silence that had to be inserted in the middle of audio (Windows' block came too late) and
-        # blocks dropped because the capture fell behind - each one is an audible crackle on every device
-        hic = {"holes": 0, "drops": 0, "pending": None, "tick": 0, "since": time.monotonic()}
+        # hiccups: audio that stopped mid-stream and came straight back (the PC stalled for longer than the
+        # elastic buffer plus LATE_WAIT_S), and bursts that had to be cut back - both are audible
+        hic = {"holes": 0, "skips": 0, "pending": None, "since": time.monotonic()}
 
-        def next_block() -> tuple[np.ndarray, bool]:
-            """(block, gap): gap marks a seam that is not continuous audio (see push_samples)."""
-            dropped = False
+        def take(timeout: float = 0.0) -> bool:
+            """Move what the reader has collected into the elastic buffer; wait up to `timeout` for it."""
             try:
-                block, real = blocks.get_nowait(), True
+                elastic.push(blocks.get(timeout=timeout) if timeout > 0 else blocks.get_nowait())
             except queue.Empty:
-                block, real = silence, False
-                if prev_real[0]:
-                    # In the middle of audio an empty queue nearly always means the next block is a few
-                    # ms late (thread scheduling), not that Windows went silent: wait a little for it
-                    # instead of cutting a 20 ms hole into the sound.
-                    try:
-                        block, real = blocks.get(timeout=JITTER_WAIT_S), True
-                    except queue.Empty:
-                        hic["pending"] = hic["tick"]
-            if real and hic["pending"] is not None:
-                if hic["tick"] - hic["pending"] <= 5:           # audio came straight back: it was a hole
-                    hic["holes"] += 1
-                hic["pending"] = None
-            while real and blocks.qsize() > 4:                # behind real time: drop oldest, bound latency
+                return False
+            while True:
                 try:
-                    block = blocks.get_nowait()
-                    dropped = True
-                    hic["drops"] += 1
+                    elastic.push(blocks.get_nowait())
                 except queue.Empty:
-                    break
-            gap = dropped or prev_real[0] is None or real != prev_real[0]
-            prev_real[0] = real
-            return block, gap
+                    return True
 
         def report_hiccups() -> None:
-            if not (hic["holes"] or hic["drops"]) or time.monotonic() - hic["since"] < 10:
+            if not (hic["holes"] or hic["skips"]) or time.monotonic() - hic["since"] < 10:
                 return
-            print(T(f"[AUDIO] 采集断续：最近 {time.monotonic() - hic['since']:.0f} 秒补了 {hic['holes']} 次静音、"
-                    f"丢了 {hic['drops']} 块（电脑太忙或声卡时钟不稳），各设备可能听到噼啪声",
-                    f"[AUDIO] Capture hiccups: {hic['holes']} silence fill(s), {hic['drops']} dropped block(s) in "
-                    f"the last {time.monotonic() - hic['since']:.0f} s (PC too busy or unstable sound card clock) - "
-                    f"devices may crackle"), flush=True)
-            hic["holes"] = hic["drops"] = 0
+            print(T(f"[AUDIO] 采集断续：最近 {time.monotonic() - hic['since']:.0f} 秒中断 {hic['holes']} 次、"
+                    f"跳过 {hic['skips']} 次积压（电脑太忙），各设备可能听到噼啪声",
+                    f"[AUDIO] Capture hiccups: {hic['holes']} interruption(s), {hic['skips']} backlog skip(s) in "
+                    f"the last {time.monotonic() - hic['since']:.0f} s (PC too busy) - devices may crackle"),
+                  flush=True)
+            hic["holes"] = hic["skips"] = 0
             hic["since"] = time.monotonic()
 
         try:
-            first = blocks.get(timeout=1.0)                   # normally start with real audio
-            blocks.put_nowait(first)
-        except (queue.Empty, queue.Full):
-            pass
-        boost_audio_thread()
-        next_deadline = audio_clock()
-        tick = 0
-        while not self.stop_flag.is_set():
-            if failure:
-                raise failure[0]
-            tick += 1
-            if device_changed is not None and tick % 50 == 0 and device_changed():
-                self.error = None
-                quit_reader.set()
-                thread.join(0.5)
-                return                                        # capture_forever() reopens the new default device
-            next_deadline += CHUNK / RATE
-            now = audio_clock()
-            if now - next_deadline > 0.1:                     # we were stalled: do not burst to catch up
-                next_deadline = now
-            hic["tick"] = tick
-            block, gap = next_block()
-            self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
-            report_hiccups()
-            self.stop_flag.wait(max(0, next_deadline - audio_clock()))
-        thread.join(0.5)
+            # Normally start with real audio: wait up to 1 s for Windows' first packet, then briefly for the
+            # elastic buffer to fill (if Windows is silent the stream starts with silence instead).
+            first_until = audio_clock() + 1.0
+            while elastic.fill < elastic.target and not failure and not self.stop_flag.is_set():
+                left = first_until - audio_clock()
+                if left <= 0:
+                    break
+                if take(timeout=min(left, 0.05)):
+                    first_until = min(first_until, audio_clock() + ELASTIC_TARGET_S + LATE_WAIT_S)
+            boost_audio_thread()
+            self.stream_down = False
+            self.glitch_quiet_until = time.monotonic() + STREAM_GRACE_S
+            live = False
+            next_deadline = self.timeline_start()
+            tick = 0
+            while not self.stop_flag.is_set():
+                if failure:
+                    raise failure[0]
+                tick += 1
+                if device_changed is not None and tick % 50 == 0 and device_changed():
+                    self.error = None
+                    return                                    # capture_forever() reopens the new default device
+                next_deadline += CHUNK / RATE
+                late = audio_clock() - next_deadline
+                if late > STALL_S:
+                    # We were stalled: skip ahead instead of bursting to catch up - the frame index too, so the
+                    # devices see a short gap rather than a timeline that suddenly runs ahead of its frames.
+                    self.frame_cursor += int(round(late * RATE))
+                    next_deadline += late
+                take()
+                gap = False
+                if not live and elastic.fill >= elastic.target:
+                    live = gap = True                         # audio (re)starts: smooth the seam
+                    if hic["pending"] is not None and tick - hic["pending"] <= 10:
+                        hic["holes"] += 1
+                    hic["pending"] = None
+                if live:
+                    got = elastic.pull(CHUNK)
+                    wait_until = next_deadline - CHUNK / RATE + LATE_WAIT_S
+                    while got is None and not failure and not self.stop_flag.is_set():
+                        left = wait_until - audio_clock()
+                        if left <= 0:
+                            break
+                        if take(timeout=min(left, 0.005)):
+                            got = elastic.pull(CHUNK)
+                    if self.stop_flag.is_set():
+                        break
+                    if got is None:                           # nothing came: Windows went silent, or a stall
+                        block, live = elastic.flush(CHUNK), False
+                        hic["pending"] = tick
+                    else:
+                        block, skipped = got
+                        if skipped:
+                            hic["skips"] += 1
+                            gap = True
+                        # How old the block's first frame is as it is sent (and stamped): it waited in the
+                        # elastic buffer, and Windows hands it over a packet period after it was played.
+                        self.capture_lag_ms = elastic.level / RATE * 1000.0 + packet_ms
+                else:
+                    block = silence
+                self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
+                self.timeline_end = next_deadline
+                report_hiccups()
+                self.stop_flag.wait(max(0, next_deadline - audio_clock()))
+        finally:
+            quit_reader.set()
+            thread.join(0.5)
 
     # ------------------------------------------------------------------ fan-out (asyncio thread)
     def publish(self, packets: dict[str, bytes]) -> None:
@@ -858,6 +909,19 @@ class StereoBridge:
             self._save_handle = None
             self.settings.save()
 
+    def av_sync(self) -> dict:
+        """How much later than the PC's picture the devices sound - what a video player's audio must be
+        advanced by.  Shared buffer + the average offset of the channels that have a device + the capture
+        time, plus (after a microphone calibration) the measured extra delay of the devices themselves."""
+        s = self.settings
+        chans = self.present_channels() or list(ROLES)
+        trim = sum(s.trim[c] for c in chans) / len(chans)
+        extra = s.av_extra_ms or 0.0
+        total = s.delay_ms + trim + self.capture_lag_ms + extra
+        return {"ms": int(round(total)), "buffer": s.delay_ms, "trim": round(trim, 1),
+                "capture": round(self.capture_lag_ms, 1), "measured": s.av_extra_ms,
+                "calibrated": s.av_extra_ms is not None}
+
     def state_payload(self) -> dict:
         now = time.monotonic()
         lv = self.levels.copy()
@@ -871,31 +935,22 @@ class StereoBridge:
         return {"type": "state", "source": self.source.to_dict(), "settings": self.settings.to_dict(),
                 "levels": {ch: round(float(lv[i]), 3) for i, ch in enumerate(ALL_ROLES)},
                 "limit": {ch: round(float(red[i]), 1) for i, ch in enumerate(ALL_ROLES)},
-                "devices": devices, "calibration": dict(self.cal), "demo": self.demo,
+                "devices": devices, "calibration": dict(self.cal), "demo": self.demo, "av": self.av_sync(),
                 "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers, "note": self.auto_note,
                          "note_en": self.auto_note_en}}
 
     # ------------------------------------------------------------------ websocket
     async def handle_join(self, ws, request, obj: dict) -> Peer | None:
+        # No pairing code: the service is meant for the PC's own hotspot, and devices without a screen
+        # (e.g. a phone left on a Bluetooth speaker) must be able to join.  Old pages still send "pin"; it is ignored.
         ip = request.remote or "?"
-        wait = self.pin_lockout(ip)
-        if wait > 0:
-            await ws.send_json({"type": "error", "code": "locked",
-                                "message": f"尝试次数过多，请 {math.ceil(wait)} 秒后再试",
-                                "message_en": f"Too many attempts - try again in {math.ceil(wait)} s"})
-            await ws.close()
-            return None
-        # compare_digest raises TypeError for non-ASCII str, so compare bytes.
-        requested = str(obj.get("pin", "")).encode("utf-8")
         raw_role = obj.get("role", obj.get("channel"))
         role = ROLE_ALIASES.get(raw_role, raw_role) if isinstance(raw_role, str) else None
-        if not hmac.compare_digest(requested, self.pin.encode("utf-8")) or role not in VALID_ROLES:
-            self.record_pin_failure(ip)
-            await ws.send_json({"type": "error", "code": "pin", "message": "配对码错误或声道无效",
-                                "message_en": "Wrong pairing code or invalid role"})
+        if role not in VALID_ROLES:
+            await ws.send_json({"type": "error", "code": "role", "message": "声道无效",
+                                "message_en": "Invalid role"})
             await ws.close()
             return None
-        self.pin_failures.pop(ip, None)
         mine = _channel_set(role)
         # Another device already plays one of these channels: the page tells the user (a very common
         # mistake when several phones are set up at once).  Same IP = a reconnect of the same device.
@@ -910,7 +965,7 @@ class StereoBridge:
                  "channels": peer.channels, "demo": self.demo, "config": self.config_payload(),
                  "duplicates": duplicates, "version": APP_VERSION}
         if peer.is_control:
-            hello["join"] = self.join                 # only an authenticated panel gets the PIN links
+            hello["join"] = self.join                 # the "scan to join" links, for the control panel
         await ws.send_json(hello)
         if peer.is_control:
             await self.tell(peer, self.state_payload())
@@ -953,11 +1008,19 @@ class StereoBridge:
         now = time.monotonic()
         if g is not None:
             g = int(g)
-            if peer.last_stats and g > peer.glitches:       # first report only sets the baseline
+            # first report only sets the baseline; warm-up and the PC's own stream interruptions do not count
+            if peer.last_stats and g > peer.glitches and self.counts_glitches(peer, now):
                 self.glitch_events.append((now, g - peer.glitches))
                 self.last_glitch_at = now
             peer.glitches = g
         peer.last_stats = now
+
+    def counts_glitches(self, peer: Peer, now: float) -> bool:
+        """Do this device's new glitches say something about the network (and so about the shared buffer)?
+        Not in its first JOIN_GRACE_S (clock sync still converging, playhead settling), and not while or
+        just after the PC's own stream was interrupted (the device simply had no audio to play)."""
+        return (now - peer.joined >= JOIN_GRACE_S and not self.stream_down
+                and now >= self.glitch_quiet_until)
 
     async def handle_set(self, obj: dict) -> None:
         changed = self.settings.apply(obj)
@@ -980,7 +1043,7 @@ class StereoBridge:
     async def handle_device(self, obj: dict) -> bool:
         """Control panel -> one playback device: change its role, swap its left/right, or make it identify
         itself.  The device applies the change itself (a new role means it re-joins with that role), so the
-        PIN check, duplicate hints and audio routing all go through the normal paths."""
+        role check, duplicate hints and audio routing all go through the normal paths."""
         ident = obj.get("id")
         if isinstance(ident, bool) or not isinstance(ident, int):
             return False
@@ -1203,11 +1266,18 @@ class StereoBridge:
             new_trims = sr.compute_trims(trims_before, residuals, TRIM_LIMIT)
             mean = sum(residuals.values()) / len(residuals)
             offsets = {ch: round((r - mean) * 1000, 1) for ch, r in residuals.items()}
+            # A/V sync: a residual is (that channel's offset + how late the device really is + the microphone's
+            # own latency).  What remains without the offsets is the devices' real extra delay, which the
+            # A/V figure must include.  (The clicks are mixed into the stream, so no capture time is in it.)
+            extra = sum(r * 1000.0 - trims_before[ch] for ch, r in residuals.items()) / len(residuals) - MIC_INPUT_MS
+            self.settings.av_extra_ms = round(max(-AV_EXTRA_LIMIT, min(AV_EXTRA_LIMIT, extra)), 1)
             self.settings.apply({"trim": new_trims})
             self.schedule_save()
             await self.broadcast_config(snap=True)
-            msg = "校准完成：各声道已按实测延迟对齐。"
-            msg_en = "Calibration done: every channel is aligned to its measured delay."
+            av = self.av_sync()["ms"]
+            msg = f"校准完成：各声道已按实测延迟对齐。影音同步：播放器音频请提前 {av} ms。"
+            msg_en = (f"Calibration done: every channel is aligned to its measured delay. A/V sync: advance the "
+                      f"player's audio by {av} ms.")
             if missing:
                 msg += f" 未检测到：{'、'.join(missing)}（保持原补偿）。"
                 msg_en += f" Not detected: {', '.join(missing)} (compensation unchanged)."
@@ -1232,7 +1302,7 @@ class StereoBridge:
                                   "source": self.source.to_dict(),
                                   "renderer": self.renderer.describe(),
                                   "uptime_s": round(time.monotonic() - self.started_at),
-                                  "delay_ms": self.settings.delay_ms,
+                                  "delay_ms": self.settings.delay_ms, "av_sync_ms": self.av_sync()["ms"],
                                   "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers},
                                   "devices": [{"role": p.role, "state": p.state, "rtt": p.rtt,
                                                "latency": p.latency, "glitches": p.glitches}
@@ -1273,6 +1343,21 @@ class StereoBridge:
 
 
 # ---------------------------------------------------------------------------- Windows helpers
+def device_period(recorder) -> float:
+    """The sound card's packet period in seconds (10 ms on most PCs)."""
+    try:
+        period = float(recorder.deviceperiod[0])
+    except Exception:                                   # noqa: BLE001 - not a SoundCard recorder
+        period = 0.01
+    return period if 0.0 < period < 1.0 else 0.01
+
+
+def reader_rest(recorder) -> float:
+    """How long the loopback reader rests after a packet it had to wait for: the next packet is a whole
+    device period away, so half of that, never more than READER_REST_S."""
+    return min(READER_REST_S, 0.5 * device_period(recorder))
+
+
 def find_loopback(sc):
     speaker = sc.default_speaker()
     if speaker is None:
@@ -1412,12 +1497,12 @@ def ip_rank(ip: str) -> tuple[int, str]:
     return (4, ip)
 
 
-def join_urls(host: str, port: int, pin: str) -> list[str]:
-    """Links a phone can open directly (the page reads #pin=... and fills in the pairing code)."""
+def join_urls(host: str, port: int) -> list[str]:
+    """Links a phone can open directly."""
     if host in ("127.0.0.1", "localhost", "::1"):
         return []
     ips = private_ips() if host in ("0.0.0.0", "") else [host]
-    return [f"http://{ip}:{port}/#pin={pin}" for ip in ips]
+    return [f"http://{ip}:{port}/" for ip in ips]
 
 
 def print_join_qr(url: str) -> None:
@@ -1434,7 +1519,7 @@ def print_join_qr(url: str) -> None:
                 "(This console cannot show the QR code; open the control panel in the PC's browser - it shows "
                 "the same code.)"))
         return
-    print(T("用手机相机扫码直接打开（已带配对码）：", "Scan with a phone camera to open the page (pairing code included):"))
+    print(T("用手机相机扫码直接打开：", "Scan with a phone camera to open the page:"))
     print(art)
 
 
@@ -1456,10 +1541,10 @@ def main():
     parser.add_argument("--no-side-fold", action="store_true",
                         help="7.1: do not fold the side channels into SL/SR (use rear channels only)")
     parser.add_argument("--no-persist", action="store_true",
-                        help="Do not load/save stereobridge-settings.json and stereobridge-pin.txt")
-    parser.add_argument("--pin", help="Use this 6-digit pairing code (not saved)")
-    parser.add_argument("--new-pin", action="store_true",
-                        help="Make a new random pairing code instead of reusing the saved one")
+                        help="Do not load/save stereobridge-settings.json")
+    # There is no pairing code any more; these are still accepted (and ignored) so old shortcuts keep working.
+    parser.add_argument("--pin", help=argparse.SUPPRESS)
+    parser.add_argument("--new-pin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--lang", choices=("auto", "zh", "en"), default="auto",
                         help="Console language (default: the Windows display language; the web page has its own switch)")
     parser.add_argument("--version", action="version", version=f"StereoBridge {APP_VERSION}")
@@ -1470,15 +1555,14 @@ def main():
     if args.play_test:
         raise SystemExit(play_test())
     demo = args.demo or args.demo4
-    pin = choose_pin(args.pin, args.new_pin, None if args.no_persist else PIN_FILE)
     renderer = sr.ChannelBedRenderer(center_mix=not args.no_center_mix, lfe_mix=args.lfe_mix,
                                      fold_side=not args.no_side_fold)
-    links = join_urls(args.host, args.port, pin)
-    bridge = StereoBridge(pin, demo, "quad" if args.demo4 else "stereo",
+    links = join_urls(args.host, args.port)
+    bridge = StereoBridge(demo, "quad" if args.demo4 else "stereo",
                           None if args.no_persist else SETTINGS_FILE, renderer, join_urls=links)
     print(f"\n========== StereoBridge {APP_VERSION} ==========")
-    print(T(f"配对码 Pairing PIN: {pin}   （重启后不变；--new-pin 可换新的）",
-            f"Pairing PIN: {pin}   (kept between restarts; --new-pin makes a new one)"))
+    print(T("无需配对码：连上这台电脑的热点，打开下面的地址即可。",
+            "No pairing code: join this PC's hotspot and open the address below."))
     if args.host in ("127.0.0.1", "localhost"):
         print(T(f"电脑: http://{args.host}:{args.port}", f"PC: http://{args.host}:{args.port}"))
         print(T("只在本机监听。要让手机连接，请用 --host 指定一个可信的网卡。",

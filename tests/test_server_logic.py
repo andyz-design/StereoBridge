@@ -44,20 +44,20 @@ class Req:
         self.remote = ip
 
 
-async def connect(bridge, ip, role, pin=None, **extra):
+async def connect(bridge, ip, role, **extra):
     rec = Rec()
     ctx = contextvars.copy_context()
     ctx.run(aiohttp_stub.NEXT_TRANSPORT.set, rec)
     task = asyncio.create_task(bridge.handle_ws(Req(ip)), context=ctx)
     for _ in range(5):
         await asyncio.sleep(0)
-    rec.say(type="join", pin=bridge.pin if pin is None else pin, role=role, **extra)
+    rec.say(type="join", role=role, **extra)
     await asyncio.sleep(0.02)
     return rec, task
 
 
 def make(demo=True, **kw):
-    b = srv.StereoBridge("123456", demo, **kw)
+    b = srv.StereoBridge(demo, **kw)
     b.loop = asyncio.get_running_loop()
     return b
 
@@ -100,23 +100,21 @@ def test_join_roles_aliases_and_control():
     run(go())
 
 
-def test_bad_role_pin_and_lockout():
+def test_bad_role_is_refused_and_no_pairing_code_is_needed():
     async def go():
         b = make()
         rec, _ = await connect(b, "10.0.0.9", "SIDE")
-        assert rec.msgs("error") and rec.closed
-        rec, _ = await connect(b, "10.0.0.9", "FL", pin="000000")
-        assert "配对码" in rec.msgs("error")[0]["message"]
-        # a non-ASCII PIN used to raise TypeError inside hmac.compare_digest
-        rec, _ = await connect(b, "10.0.0.9", "FL", pin="配对码")
-        assert rec.msgs("error")
-        for _ in range(3):
-            await connect(b, "10.0.0.9", "FL", pin="111111")
-        rec, _ = await connect(b, "10.0.0.9", "FL")                # correct PIN, but locked out now
-        assert "尝试次数过多" in rec.msgs("error")[0]["message"]
-        assert not b.clients
-        rec, _ = await connect(b, "10.0.0.10", "FL")               # other IP unaffected
-        assert rec.msgs("hello")
+        assert rec.msgs("error")[0]["code"] == "role" and rec.closed and not b.clients
+        # no pairing code: a device joins with just its role (e.g. a phone left on a Bluetooth speaker)
+        rec, _ = await connect(b, "10.0.0.9", "FL")
+        assert rec.msgs("hello") and not rec.msgs("error")
+        # an old page still sends a code, whatever it is: ignored
+        for i, code in enumerate(("000000", "配对码", 123456)):
+            rec, _ = await connect(b, f"10.0.0.{20 + i}", "SL", pin=code)
+            assert rec.msgs("hello") and not rec.msgs("error")
+        ctl, _ = await connect(b, "10.0.0.30", "CONTROL")
+        assert ctl.msgs("hello") and ctl.msgs("state")
+        assert not hasattr(b, "pin")
     run(go())
 
 
@@ -344,6 +342,8 @@ def test_auto_buffer_raises_only_after_repeated_glitches():
         b = make()
         a, _ = await connect(b, "10.0.7.1", "FL")
         c, _ = await connect(b, "10.0.7.2", "REAR")
+        for p in b.clients:
+            p.joined -= srv.JOIN_GRACE_S                                         # past their warm-up
         a.say(type="stats", rtt=3, ahead=300, glitches=0, state="播放中")
         await asyncio.sleep(0.02)
         assert not await b.auto_buffer_tick(time.monotonic())
