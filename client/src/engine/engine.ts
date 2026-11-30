@@ -68,7 +68,7 @@ function resetClock(): void {
   // (larger) value made the "buffer margin" read as 60000 ms on reconnected devices.
   anchorFrame = anchorMs = offsetMs = null; skewRun = 0; latestFrame = 0;
   voices.forEach(v => { v.head = null; });
-  bestRtt = Infinity; syncPending.clear(); syncSamples = []; hello = false; playing = false;
+  bestRtt = Infinity; syncPending.clear(); syncSamples = []; syncCount = 0; syncRef = null; hello = false; playing = false;
 }
 function resetAll(): void {
   rings[0].fill(0); rings[1].fill(0); ids.fill(0); latestFrame = 0;
@@ -549,13 +549,19 @@ function askSync(): void {
   socket.send(JSON.stringify({type: 'sync', id}));
   if(syncPending.size > 30) syncPending.clear();
 }
-// Clock offset to the PC.  The sample with the smallest round trip is the most accurate one (least queueing),
-// but this device's clock and the PC's drift apart by tens of ppm (a few ms per minute).  The old estimate
-// kept the best round trip ever seen and only followed later samples within 20 ms of it - on Wi-Fi with
-// power saving that is often never again, so the offset froze and the devices slowly drifted apart.  Now
-// the best sample of the last SYNC_WINDOW_MS is the reference: always fresh, still the least delayed one.
-const SYNC_WINDOW_MS = 20000, SYNC_EVERY_MS = 1000;
-let syncSamples: {at: number; rtt: number; off: number}[] = [];
+// Clock offset to the PC.  A sample's error is at most half its round trip (the reply may have waited on one
+// leg only) plus the drift since it was taken (this device's clock and the PC's run up to ~100 ppm apart).
+// The reference is the sample of the last SYNC_WINDOW_MS with the smallest such bound: a quick round trip
+// stays the reference for a while, and is only replaced once it has aged more than a fresh sample is worth.
+// On Wi-Fi with power saving the PC -> phone leg often waits 100-300 ms for tens of seconds at a time:
+//  - the old estimate kept the best round trip ever and almost never moved again (clocks drift: devices slowly
+//    moved apart, ~20 ms per half hour);
+//  - a short "best of the last 20 s" window (briefly used) then only held delayed samples and moved the offset
+//    by 50-80 ms back and forth - devices kept going in and out of step.
+// The offset moves by at most SYNC_SLEW_MS per sample, which the playhead follows by its rate, never a jump.
+const SYNC_WINDOW_MS = 300000, SYNC_EVERY_MS = 1000, SYNC_DRIFT_MS_PER_S = 0.1, SYNC_SLEW_MS = 0.5;
+let syncSamples: {at: number; rtt: number; off: number}[] = [], syncCount = 0;
+let syncRef: {bound: number; at: number} | null = null;   // the sample the current offset is based on
 function receiveSync(m: {id: number; t1: number; t2: number}): void {
   const start = syncPending.get(m.id);
   if(start === undefined) return;
@@ -565,13 +571,19 @@ function receiveSync(m: {id: number; t1: number; t2: number}): void {
   const candidate = ((m.t1 - start) + (m.t2 - end)) / 2;
   syncSamples.push({at: end, rtt, off: candidate});
   syncSamples = syncSamples.filter(s => end - s.at <= SYNC_WINDOW_MS);
-  let best = syncSamples[0];
-  for(const s of syncSamples) if(s.rtt <= best.rtt) best = s;      // ties: the newer one
+  syncCount++;
+  let best = syncSamples[0], bound = Infinity;
+  for(const s of syncSamples){
+    const b = s.rtt / 2 + SYNC_DRIFT_MS_PER_S * (end - s.at) / 1000;
+    if(b <= bound){ bound = b; best = s; }
+  }
   bestRtt = best.rtt;
-  // the first burst (start-up) and a real change (> 50 ms) are taken at once; afterwards <= 2 ms per second,
-  // which the playhead follows smoothly by its rate instead of a jump
-  if(offsetMs === null || syncSamples.length <= 5 || Math.abs(best.off - offsetMs) > 50) offsetMs = best.off;
-  else offsetMs += clamp((best.off - offsetMs) * 0.3, -2, 2);
+  // Taken at once: the start-up burst, and a reference at least twice as accurate as the one the offset is
+  // based on (e.g. the first samples all came during a power-save stretch).  Otherwise: slewed.
+  const current = syncRef === null ? Infinity : syncRef.bound + SYNC_DRIFT_MS_PER_S * (end - syncRef.at) / 1000;
+  if(offsetMs === null || syncCount <= 5 || bound < current / 2) offsetMs = best.off;
+  else offsetMs += clamp(best.off - offsetMs, -SYNC_SLEW_MS, SYNC_SLEW_MS);
+  syncRef = {bound: best.rtt / 2, at: best.at};
 }
 function bufferAhead(): number | null {
   const v = voices[0];
