@@ -205,3 +205,45 @@ def test_warm_up_and_stream_interruptions_do_not_raise_the_buffer():
         await asyncio.sleep(0.02)
         assert await b.auto_buffer_tick(time.monotonic()) and b.settings.delay_ms == 500
     run(go())
+
+
+# ----------------------------------------------------------------------------- A/V sync figure
+def test_av_sync_is_buffer_plus_offsets_plus_capture_until_calibrated():
+    async def go():
+        b = make()
+        await connect(b, "10.0.20.1", "FL")
+        await connect(b, "10.0.20.2", "FR")
+        b.settings.trim.update({"FL": 40, "FR": 0, "SL": -300})            # SL has no device: not counted
+        b.capture_lag_ms = 25.0
+        av = b.state_payload()["av"]
+        assert av["ms"] == 450 + 20 + 25 and av["calibrated"] is False
+        b.settings.apply({"delay": 300})
+        assert b.av_sync()["ms"] == 300 + 20 + 25                         # follows the buffer at once
+    run(go())
+
+
+def test_calibration_measures_the_devices_real_extra_delay_for_av_sync(tmp_path):
+    from test_server_logic import const_block, push, simulated_worker
+
+    async def go():
+        b = srv.StereoBridge("123456", True, settings_path=tmp_path / "s.json")
+        b.loop = asyncio.get_running_loop()
+        b.set_source(4)
+        for i, r in enumerate(("FL", "FR", "REAR")):
+            await connect(b, f"10.0.21.{i}", r)
+        for k in range(20):
+            await push(b, const_block(4), 1000.0 + 20 * k)
+        lat = {"FL": 0.020, "FR": 0.060, "SL": 0.100, "SR": 0.100}          # devices really this late
+        common = 0.010 + srv.MIC_INPUT_MS / 1000                            # mic latency (+10 ms unexplained)
+        b.calibration_worker = simulated_worker(b, lat, common=common)
+        await b.run_calibration()
+        assert b.cal["status"] == "done" and "影音同步" in b.cal["message"]
+        # after calibration every channel sounds at delay + trim + its latency (all equal): that is the A/V delay
+        t = b.settings.trim
+        real = sum(b.settings.delay_ms + t[c] + lat[c] * 1000 for c in lat) / len(lat) + 10.0
+        assert abs(b.av_sync()["ms"] - real) <= 2, (b.av_sync(), real)
+        assert b.av_sync()["calibrated"] and str(b.av_sync()["ms"]) in b.cal["message"]
+        b.flush_save_now()
+        again = srv.Settings(tmp_path / "s.json")                           # remembered across restarts
+        assert again.av_extra_ms == b.settings.av_extra_ms
+    run(go())

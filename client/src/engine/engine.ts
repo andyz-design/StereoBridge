@@ -17,7 +17,7 @@ const PAGE_VER = APP_VERSION;
 // ---- state ----
 interface Voice {            // one per channel this device plays
   ch: Channel; ring: Float32Array; head: number | null; buf: Float32Array | null;
-  glide?: boolean; corr?: number; last?: number; gone?: boolean;
+  glide?: boolean; corr?: number; last?: number; gone?: boolean
 }
 type Phase = 'idle' | 'connecting' | 'reconnecting' | 'live';
 type AudioEvent = AudioProcessingEvent;
@@ -100,12 +100,25 @@ function sampleAt(arr: Float32Array, frame: number): number | null {
 // path (Android audio stack, Bluetooth headphones: 100-300 ms).  Aiming the playhead at the moment the
 // sound leaves the speaker lines devices up automatically, before any microphone calibration.
 //
-// The answer is expressed on the audio clock: e.playbackTime (exact, in samples) plus a smoothed map from
-// the AudioContext's clock to performance.now().  It used to be "performance.now() + smoothed latency",
-// which carried the callback's own timing jitter straight into the target: this callback runs on the page's
-// main thread and is often several ms early or late, so the playhead was corrected on every block - an
-// audible tick at every block boundary (a steady "tick-tick-tick") on the devices with the most jitter.
+// The answer is expressed on the audio clock plus a smoothed map from the AudioContext's clock to
+// performance.now().  It used to be "performance.now() + smoothed latency", which carried the callback's own
+// timing jitter straight into the target: this callback runs on the page's main thread and is often several
+// ms early or late, so the playhead was corrected on every block - an audible tick at every block boundary
+// (a steady "tick-tick-tick") on the devices with the most jitter.
+//
+// The audio clock is NOT e.playbackTime as such: Chrome computes it from the context's frame counter when the
+// event is dispatched, and that counter moves in the audio device's bursts - it jitters by +-10 ms and more
+// (a whole device burst on phones).  Each callback does consume exactly one buffer, though, so the clock is
+// that count, steered gently towards playbackTime; it only follows playbackTime at once after a real gap
+// (an underrun or a suspended context: the jump is then most of a buffer or more).
 let ctxMap: number | null = null, ctxMapMiss = 0;   // performance.now() time at which context time 0 is heard
+let playClock: number | null = null;                // smoothed context time (s) at which this buffer is played
+function playTime(e: AudioEvent): number {
+  const step = e.outputBuffer.length / e.outputBuffer.sampleRate, measured = e.playbackTime;
+  if(playClock === null || Math.abs(measured - (playClock + step)) > 0.8 * step) playClock = measured;
+  else{ playClock += step; playClock += (measured - playClock) * 0.02; }
+  return playClock;
+}
 function heardAt(e: AudioEvent): number | null {
   if(!ctx || typeof e.playbackTime !== 'number') return null;
   let m: number | null = null;
@@ -121,7 +134,7 @@ function heardAt(e: AudioEvent): number | null {
     if(ctxMap === null || (Math.abs(m - ctxMap) > 80 && ++ctxMapMiss >= 8)){ ctxMap = m; ctxMapMiss = 0; }   // first, or the output path really changed (e.g. Bluetooth)
     else if(Math.abs(m - ctxMap) <= 80){ ctxMapMiss = 0; ctxMap += (m - ctxMap) * 0.02; }
   }
-  return ctxMap === null ? null : ctxMap + e.playbackTime * 1000;
+  return ctxMap === null ? null : ctxMap + playTime(e) * 1000;
 }
 function audibleDelay(heard: number | null): number {
   if(heard === null) return latMs === null ? 0 : latMs;
@@ -158,7 +171,7 @@ function growOutput(): void {
   connectOutput();
   // the playheads and the smoothed output latency carry on: the new node's first callbacks re-aim them
   // gently instead of a restart (which would briefly put this device out of step with the others)
-  lastPbt = null; underruns = []; outGrowAt = performance.now();
+  lastPbt = null; playClock = null; underruns = []; outGrowAt = performance.now();
   prefs.set('outbuf', String(next));                 // remembered: this device starts with it next time
   if(fxPref === 'auto' && fxAuto === 'full'){ fxAuto = 'lite'; applyFx(); }
 }
@@ -347,7 +360,7 @@ function openAudio(): void {
   try{ ctx = new AC({latencyHint: OUT_MODE, sampleRate: RATE}); }
   catch{ ctx = new AC({latencyHint: OUT_MODE}); }
   node = ctx.createScriptProcessor(outBufSize(), 0, 2); // legacy fallback: works over plain HTTP on LAN
-  lastPbt = null; underruns = []; outUnderruns = 0; limGain = 1; ctxMap = null; ctxMapMiss = 0;
+  lastPbt = null; underruns = []; outUnderruns = 0; limGain = 1; ctxMap = null; ctxMapMiss = 0; playClock = null;
   node.onaudioprocess = audioHandler;
   connectOutput();
   ctx.onstatechange = () => {

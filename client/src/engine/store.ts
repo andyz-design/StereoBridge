@@ -27,6 +27,8 @@ export interface CtlState {
   calibration?: {status?: string; message?: string; message_en?: string; detail?: {offsets_ms?: Record<string, number>}};
   demo?: boolean;
   auto?: {raises?: number; lowers?: number; note?: string; note_en?: string};
+  /** A/V sync: how much later than the PC's picture the devices sound (= how far a player must advance its audio). */
+  av?: {ms?: number; buffer?: number; trim?: number; capture?: number; measured?: number | null; calibrated?: boolean};
 }
 export interface JoinItem { url: string; rows?: string[] }
 export interface Status { cls: 'idle' | 'ok' | 'warn' | 'bad'; label: string; hint: string; code: string }

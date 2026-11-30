@@ -192,6 +192,11 @@ READER_REST_S = 0.008          # longest rest of the loopback reader after a pac
 JOIN_GRACE_S = 8.0
 STREAM_GRACE_S = 5.0
 REOPEN_WAIT_S = 0.3            # after the default device changed: silence for this long, then reopen
+# A/V sync.  The PC's screen shows a frame at the moment its sound reaches Windows; the devices play that
+# sound (shared buffer + channel offset + capture time) later.  Video players can play their audio that much
+# earlier (VLC: J key, 50 ms per press), which puts picture and sound back together.
+MIC_INPUT_MS = 10.0            # typical Windows shared-mode microphone latency, part of every calibration reading
+AV_EXTRA_LIMIT = 500.0         # a calibration result beyond this is not believed
 DIAG_KEYS = ("sr", "buf", "under", "fx", "ver", "ceil", "mode")
 ROLE_ALIASES = {"L": "FL", "R": "FR"}  # protocol v1 clients (two-phone stereo)
 
@@ -219,6 +224,10 @@ class Settings:
         self.master = 1.0              # master volume: multiplies every channel, keeps their balance
         self.master_mute = False
         self.bass_redirect = True      # subwoofer also plays the main channels' bass below 120 Hz
+        # Measured by the microphone calibration: how much later than their nominal moment (shared buffer +
+        # channel offset) the devices really sound, on average.  None until a calibration has run.  Only the
+        # server sets it (see run_calibration); it is not a setting the panel can send.
+        self.av_extra_ms: float | None = None
         self.loaded_version: int | None = None     # None = no settings file was found
         self.load()
 
@@ -226,7 +235,8 @@ class Settings:
         return {"version": SETTINGS_VERSION, "delay_ms": self.delay_ms, "delay_base_ms": self.delay_base,
                 "auto_buffer": self.auto_buffer,
                 "gain": dict(self.gain), "mute": dict(self.mute), "trim": dict(self.trim),
-                "master": self.master, "master_mute": self.master_mute, "bass_redirect": self.bass_redirect}
+                "master": self.master, "master_mute": self.master_mute, "bass_redirect": self.bass_redirect,
+                "av_extra_ms": self.av_extra_ms}
 
     def load(self) -> None:
         if not self.path or not self.path.exists():
@@ -239,6 +249,9 @@ class Settings:
             v = data.get("version", 1)
             self.loaded_version = v if isinstance(v, int) else 1
             self.apply(data)
+            extra = _num(data.get("av_extra_ms"), -AV_EXTRA_LIMIT, AV_EXTRA_LIMIT)
+            if extra is not None:
+                self.av_extra_ms = round(extra, 1)
 
     def save(self) -> None:
         self.write(self.to_dict())
@@ -398,6 +411,7 @@ class StereoBridge:
         self.timeline_end: float | None = None     # audio_clock() time of the next frame (frame_cursor) to send
         self.stream_down = False                   # the capture is being reopened: devices get no audio
         self.glitch_quiet_until = 0.0              # time.monotonic(): device glitches before this are ignored
+        self.capture_lag_ms = 0.0                  # Windows played it -> its block is sent (0 for the demo tones)
         self.inj_lock = threading.Lock()
         self.injections: list[Injection] = []
         self.levels = np.zeros(len(ALL_ROLES), dtype=np.float64)
@@ -669,6 +683,7 @@ class StereoBridge:
         failure: list[BaseException] = []
         quit_reader = threading.Event()
         rest = reader_rest(recorder)
+        packet_ms = 1000.0 * device_period(recorder)
 
         def reader() -> None:
             boost_audio_thread()
@@ -781,6 +796,9 @@ class StereoBridge:
                         if skipped:
                             hic["skips"] += 1
                             gap = True
+                        # How old the block's first frame is as it is sent (and stamped): it waited in the
+                        # elastic buffer, and Windows hands it over a packet period after it was played.
+                        self.capture_lag_ms = elastic.level / RATE * 1000.0 + packet_ms
                 else:
                     block = silence
                 self.push_samples(block, (next_deadline - CHUNK / RATE) * 1000, gap)
@@ -891,6 +909,19 @@ class StereoBridge:
             self._save_handle = None
             self.settings.save()
 
+    def av_sync(self) -> dict:
+        """How much later than the PC's picture the devices sound - what a video player's audio must be
+        advanced by.  Shared buffer + the average offset of the channels that have a device + the capture
+        time, plus (after a microphone calibration) the measured extra delay of the devices themselves."""
+        s = self.settings
+        chans = self.present_channels() or list(ROLES)
+        trim = sum(s.trim[c] for c in chans) / len(chans)
+        extra = s.av_extra_ms or 0.0
+        total = s.delay_ms + trim + self.capture_lag_ms + extra
+        return {"ms": int(round(total)), "buffer": s.delay_ms, "trim": round(trim, 1),
+                "capture": round(self.capture_lag_ms, 1), "measured": s.av_extra_ms,
+                "calibrated": s.av_extra_ms is not None}
+
     def state_payload(self) -> dict:
         now = time.monotonic()
         lv = self.levels.copy()
@@ -904,7 +935,7 @@ class StereoBridge:
         return {"type": "state", "source": self.source.to_dict(), "settings": self.settings.to_dict(),
                 "levels": {ch: round(float(lv[i]), 3) for i, ch in enumerate(ALL_ROLES)},
                 "limit": {ch: round(float(red[i]), 1) for i, ch in enumerate(ALL_ROLES)},
-                "devices": devices, "calibration": dict(self.cal), "demo": self.demo,
+                "devices": devices, "calibration": dict(self.cal), "demo": self.demo, "av": self.av_sync(),
                 "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers, "note": self.auto_note,
                          "note_en": self.auto_note_en}}
 
@@ -1235,11 +1266,18 @@ class StereoBridge:
             new_trims = sr.compute_trims(trims_before, residuals, TRIM_LIMIT)
             mean = sum(residuals.values()) / len(residuals)
             offsets = {ch: round((r - mean) * 1000, 1) for ch, r in residuals.items()}
+            # A/V sync: a residual is (that channel's offset + how late the device really is + the microphone's
+            # own latency).  What remains without the offsets is the devices' real extra delay, which the
+            # A/V figure must include.  (The clicks are mixed into the stream, so no capture time is in it.)
+            extra = sum(r * 1000.0 - trims_before[ch] for ch, r in residuals.items()) / len(residuals) - MIC_INPUT_MS
+            self.settings.av_extra_ms = round(max(-AV_EXTRA_LIMIT, min(AV_EXTRA_LIMIT, extra)), 1)
             self.settings.apply({"trim": new_trims})
             self.schedule_save()
             await self.broadcast_config(snap=True)
-            msg = "校准完成：各声道已按实测延迟对齐。"
-            msg_en = "Calibration done: every channel is aligned to its measured delay."
+            av = self.av_sync()["ms"]
+            msg = f"校准完成：各声道已按实测延迟对齐。影音同步：播放器音频请提前 {av} ms。"
+            msg_en = (f"Calibration done: every channel is aligned to its measured delay. A/V sync: advance the "
+                      f"player's audio by {av} ms.")
             if missing:
                 msg += f" 未检测到：{'、'.join(missing)}（保持原补偿）。"
                 msg_en += f" Not detected: {', '.join(missing)} (compensation unchanged)."
@@ -1264,7 +1302,7 @@ class StereoBridge:
                                   "source": self.source.to_dict(),
                                   "renderer": self.renderer.describe(),
                                   "uptime_s": round(time.monotonic() - self.started_at),
-                                  "delay_ms": self.settings.delay_ms,
+                                  "delay_ms": self.settings.delay_ms, "av_sync_ms": self.av_sync()["ms"],
                                   "auto": {"raises": self.auto_raises, "lowers": self.auto_lowers},
                                   "devices": [{"role": p.role, "state": p.state, "rtt": p.rtt,
                                                "latency": p.latency, "glitches": p.glitches}
@@ -1305,16 +1343,19 @@ class StereoBridge:
 
 
 # ---------------------------------------------------------------------------- Windows helpers
-def reader_rest(recorder) -> float:
-    """How long the loopback reader rests after a packet it had to wait for: the next packet is a whole
-    device period away (10 ms on most PCs), so half of that, never more than READER_REST_S."""
+def device_period(recorder) -> float:
+    """The sound card's packet period in seconds (10 ms on most PCs)."""
     try:
         period = float(recorder.deviceperiod[0])
     except Exception:                                   # noqa: BLE001 - not a SoundCard recorder
         period = 0.01
-    if not 0.0 < period < 1.0:
-        period = 0.01
-    return min(READER_REST_S, 0.5 * period)
+    return period if 0.0 < period < 1.0 else 0.01
+
+
+def reader_rest(recorder) -> float:
+    """How long the loopback reader rests after a packet it had to wait for: the next packet is a whole
+    device period away, so half of that, never more than READER_REST_S."""
+    return min(READER_REST_S, 0.5 * device_period(recorder))
 
 
 def find_loopback(sc):

@@ -117,6 +117,9 @@ function SyncCard() {
       Object.entries(cal.detail.offsets_ms).map(([k, v]) => `${k} ${v > 0 ? '+' : ''}${v} ms`).join(tr('，', ', ')) + tr('。', '.');
   }
   const busy = !!cal && cal.status === 'running';
+  const av = useApp(s => s.ctl && s.ctl.av);
+  const avMs = av && typeof av.ms === 'number' ? av.ms : null;
+  const presses = avMs === null ? 0 : Math.round(avMs / 50);
   return (
     <div className="card ctl-shared">
       <div className="card-head"><h2>{tr('同步与测试', 'Sync and test')}</h2></div>
@@ -124,10 +127,20 @@ function SyncCard() {
       <Range id="ctlDelay" min={220} max={1200} step={10} value={delayMs} onInput={(v) => setDelay(v, false)} />
       <label className="sw-row">
         <span className="sw-text">{tr('自动缓冲', 'Automatic buffer')}
-          <span className="sw-state">{tr('持续卡顿时自动加大；网络稳定 1 分钟后平滑降回你设定的值', 'Raised on repeated dropouts; glides back to your value after a stable minute')}</span></span>
+          <span className="sw-state">{tr('持续卡顿时自动加大；网络稳定半分钟后平滑降回你设定的值', 'Raised on repeated dropouts; glides back to your value after 30 stable seconds')}</span></span>
         <Switch id="ctlAuto" checked={autoBuf} remote onChange={(v) => send({type: 'set', auto: v})} />
       </label>
       <p id="autoNote" className="status-line" role="status">{auto ? srv(auto, 'note') : ''}</p>
+      <div className="sep" />
+      <div className="row"><label htmlFor="ctlAv">{tr('影音同步：播放器音频提前', 'A/V sync: advance the player\'s audio by')}</label>
+        <output id="ctlAv">{avMs === null ? '—' : avMs + ' ms'}</output></div>
+      <p id="avHint" className="hint">
+        {av && av.calibrated
+          ? tr('已按麦克风校准实测。', 'Measured by the microphone calibration. ')
+          : tr('估算值（未做麦克风校准）；运行一次“自动校准”会更准。', 'Estimate (no microphone calibration yet); run Auto calibrate once for a measured value. ')}
+        {tr(`看电影时，设备比电脑画面晚这么多出声。在播放器里把音频提前这个值，声画就能对上：VLC 按 J 键约 ${presses} 次（每次提前 50 ms）；其他播放器在“音频延迟 / 音频同步”里填 −${avMs ?? 0} ms。调整共享缓冲后，这个数会跟着变。网页视频无法调整，只能调小共享缓冲。`,
+            `When watching a film, the devices sound this much later than the PC's picture. Advance the player's audio by this much and picture and sound line up: in VLC press J about ${presses} times (50 ms each); other players: enter −${avMs ?? 0} ms under "audio delay / audio sync". It follows the shared buffer when you change it. Video in a web page cannot be adjusted - only a smaller shared buffer helps there.`)}
+      </p>
       <div className="sep" />
       <div className="btns">
         <button type="button" className="btn" id="ctlTestAll" onClick={() => send({type: 'test', role: 'ALL'})}><Icon id="i-wave" />{tr('依次测试所有声道', 'Test every channel in turn')}</button>
