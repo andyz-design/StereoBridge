@@ -209,6 +209,25 @@ def band(x, f, rate=RATE):
     return float(sp[max(0, k - 3):k + 4].max() / (sp.max() + 1e-12))
 
 
+def ticks(x):
+    """Seams in a captured steady test tone: places where its phase jumps or its level dips (> 1 block apart
+    counts as another one).  The playhead used to be moved by up to 4-24 frames at every block boundary:
+    a phase jump of ~0.2 rad at 440 Hz, heard as "滴滴滴"."""
+    x = np.asarray(x, dtype=np.float64)[4800:-4800]
+    n = len(x)
+    h = np.zeros(n)
+    h[0] = 1
+    h[1:(n + 1) // 2] = 2
+    if n % 2 == 0:
+        h[n // 2] = 1
+    an = np.fft.ifft(np.fft.fft(x) * h)
+    amp, dph = np.abs(an), np.angle(an[1:] * np.conj(an[:-1]))
+    bad = (np.abs(amp[1:] - np.median(amp)) > 0.1 * np.median(amp)) | (np.abs(dph - np.median(dph)) > 0.02)
+    bad[:200] = bad[-200:] = False
+    idx = np.flatnonzero(bad)
+    return int(np.sum(np.diff(idx) > 2048)) + (1 if len(idx) else 0)
+
+
 def frame_offset_ms(cap, voice=0):
     """Median of (played source frame - wall clock*48) for one voice, in ms.  Two devices playing
     in sync have equal values; a device that plays X ms later has a value X ms lower."""
@@ -267,6 +286,8 @@ async def scenario_quad(browser):
                band(caps["rear"]["l"], 440), band(caps["rear"]["l"], 660), band(caps["rear"]["l"], 1320),
                band(caps["rear"]["r"], 440), band(caps["rear"]["r"], 660), band(caps["rear"]["r"], 880))
     check("四个声道之间没有串音（其它频率 < 3%）", leak < 0.03, f"max leak={leak:.4f}")
+    seams = {k: ticks(caps[k]["l"]) for k in caps}
+    check("播放连续：测试音没有跳变或掉音（没有“滴滴滴”）", not any(seams.values()), str(seams))
 
     o = {k: frame_offset_ms(c) for k, c in caps.items()}
     spread = max(o.values()) - min(o.values())
