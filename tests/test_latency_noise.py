@@ -116,7 +116,7 @@ class JitteryRecorder(FakeRecorder):
 def test_late_windows_packets_never_become_holes(monkeypatch):
     """The old pacer turned every Windows block more than 12 ms late into 20 ms of silence (a tick on every
     device) and piled the late blocks up as extra latency.  Now late packets are waited for."""
-    b = srv.StereoBridge("123456", False, renderer=sr.ChannelBedRenderer(center_mix=False))
+    b = srv.StereoBridge(False, renderer=sr.ChannelBedRenderer(center_mix=False))
     b.loop = Loop()
     b.listening = HEARD
     sc, mic = fake_soundcard(b, 4)
@@ -137,7 +137,7 @@ def test_late_windows_packets_never_become_holes(monkeypatch):
 
 # ----------------------------------------------------------------------------- one timeline across reopen
 def test_reopened_capture_continues_the_devices_timeline():
-    b = srv.StereoBridge("123456", True)
+    b = srv.StereoBridge(True)
     b.loop = Loop()
     b.listening = HEARD
     b.set_source(2)
@@ -154,7 +154,7 @@ def test_reopened_capture_continues_the_devices_timeline():
 
 
 def test_default_device_change_keeps_devices_fed_with_silence(monkeypatch):
-    b = srv.StereoBridge("123456", False)
+    b = srv.StereoBridge(False)
     b.loop = Loop()
     b.listening = HEARD
     calls = []
@@ -177,10 +177,10 @@ def test_raised_buffer_starts_again_from_the_users_value(tmp_path):
     p = tmp_path / "s.json"
     p.write_text(json.dumps({"version": srv.SETTINGS_VERSION, "delay_ms": 650, "delay_base_ms": 300,
                              "auto_buffer": True}), "utf-8")
-    assert srv.StereoBridge("123456", True, settings_path=p).settings.delay_ms == 300
+    assert srv.StereoBridge(True, settings_path=p).settings.delay_ms == 300
     p.write_text(json.dumps({"version": srv.SETTINGS_VERSION, "delay_ms": 650, "delay_base_ms": 300,
                              "auto_buffer": False}), "utf-8")
-    assert srv.StereoBridge("123456", True, settings_path=p).settings.delay_ms == 650   # manual mode: as saved
+    assert srv.StereoBridge(True, settings_path=p).settings.delay_ms == 650   # manual mode: as saved
 
 
 def test_warm_up_and_stream_interruptions_do_not_raise_the_buffer():

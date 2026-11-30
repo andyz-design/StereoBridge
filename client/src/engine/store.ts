@@ -40,7 +40,6 @@ export interface DesktopState {
   phase: 'starting' | 'running' | 'failed' | 'stopped';
   managed: boolean;            // false: a service that was already running, not started by this app
   port: number;
-  pin: string | null;
   error: string | null;
   log: string[];
 }
@@ -48,8 +47,6 @@ export interface DesktopState {
 export interface AppState {
   theme: Theme;
   role: Role;                  // chosen in the picker
-  pin: string;
-  pinFocus: number;            // bumped when the pairing code field should take the focus
   running: boolean;
   sessionRole: Role | null;    // the role of the running session (the picker is locked meanwhile)
   status: Status;
@@ -77,8 +74,6 @@ export interface AppState {
 export const appStore = createStore<AppState>(() => ({
   theme: 'auto',
   role: 'FL',
-  pin: '',
-  pinFocus: 0,
   running: false,
   sessionRole: null,
   status: {cls: 'idle', label: '', hint: '', code: 'idle'},

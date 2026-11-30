@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import hmac
 import ipaddress
 import json
 import locale
@@ -25,7 +24,6 @@ import math
 import os
 import queue
 import re
-import secrets
 import socket
 import struct
 import sys
@@ -46,14 +44,13 @@ APP_VERSION = "4.3.0"           # keep in sync with APP_VERSION in web/index.htm
 RATE = sr.RATE
 CHUNK = 960                     # 20 ms at 48 kHz
 FROZEN = bool(getattr(sys, "frozen", False))              # running as the packaged StereoBridge.exe
-# Bundled, read-only resources (web page) vs. files that must survive restarts (PIN, settings):
+# Bundled, read-only resources (web page) vs. files that must survive restarts (settings):
 # a one-file executable unpacks itself to a temporary folder that is deleted on exit, so the
 # persistent files live next to the .exe instead.
 RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 APP_DIR = Path(sys.executable).parent if FROZEN else Path(__file__).parent
 WEB_DIR = RESOURCE_DIR / "web"
 SETTINGS_FILE = APP_DIR / "stereobridge-settings.json"
-PIN_FILE = APP_DIR / "stereobridge-pin.txt"
 SETTINGS_VERSION = 2            # v2: devices compensate their own output latency (see web/index.html)
 
 # ---------------------------------------------------------------------------- console language
@@ -157,28 +154,6 @@ def _dumps(obj) -> str:
     return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
 
 
-def choose_pin(explicit: str | None, renew: bool, path: Path | None) -> str:
-    """Pairing code: --pin wins; otherwise reuse the saved one (so phones do not need a new code at
-    every restart); --new-pin or a missing/corrupt file makes a fresh random one and saves it."""
-    if explicit is not None:
-        if not re.fullmatch(r"\d{6}", explicit):
-            raise SystemExit("--pin must be exactly 6 digits, e.g. --pin 123456")
-        return explicit
-    if path is not None and not renew:
-        try:
-            saved = path.read_text("utf-8").strip()
-        except OSError:
-            saved = ""
-        if re.fullmatch(r"\d{6}", saved):
-            return saved
-    pin = f"{secrets.randbelow(1_000_000):06d}"
-    if path is not None:
-        try:
-            path.write_text(pin + "\n", "utf-8")
-        except OSError:
-            pass
-    return pin
-
 # Per-client send queue: 50 packets x 20 ms = 1 s of audio. The old 8 packets
 # (160 ms) were shorter than the phone's 450 ms buffer, so any Wi-Fi hiccup
 # longer than 160 ms dropped audio even though the phone had room to absorb it.
@@ -195,11 +170,6 @@ STABLE_S = 30.0
 LOWER_STEP_MS = 50
 LOWER_GAP_S = 30.0
 SAVE_DELAY_S = 0.8              # settings are written at most this often (slider drags send ~12 msg/s)
-
-# PIN brute-force protection: after MAX_PIN_FAILURES wrong pairing attempts from
-# one IP within PIN_WINDOW_S seconds, that IP is refused until the window passes.
-MAX_PIN_FAILURES = 5
-PIN_WINDOW_S = 60.0
 
 DELAY_MIN, DELAY_MAX = 220, 1200       # shared playback buffer, ms (same for every device)
 TRIM_LIMIT = 300                       # per-channel compensation, +/- ms
@@ -406,10 +376,9 @@ def join_qr(urls: list[str]) -> list[dict]:
 
 
 class StereoBridge:
-    def __init__(self, pin: str, demo: bool, demo_kind: str = "stereo",
+    def __init__(self, demo: bool, demo_kind: str = "stereo",
                  settings_path: Path | None = None, renderer: sr.SpatialRenderer | None = None,
                  join_urls: list[str] | None = None):
-        self.pin = pin
         self.demo = demo
         self.demo_kind = demo_kind
         self.settings = Settings(settings_path)
@@ -424,7 +393,6 @@ class StereoBridge:
         self.error: str | None = None
         self.frames_sent = 0
         self.frame_cursor = 0
-        self.pin_failures: dict[str, deque[float]] = {}
         self.next_id = 1
         self.clock = sr.ClockMap()
         self.timeline_end: float | None = None     # audio_clock() time of the next frame (frame_cursor) to send
@@ -467,25 +435,6 @@ class StereoBridge:
         self.join = join_qr(join_urls or [])
         self.started_at = time.monotonic()
         self._save_handle: asyncio.TimerHandle | None = None
-
-    # ------------------------------------------------------------------ PIN limiter
-    def pin_lockout(self, ip: str) -> float:
-        """Seconds until `ip` may try a PIN again; 0 means it may try now."""
-        fails = self.pin_failures.get(ip)
-        if not fails:
-            return 0.0
-        now = time.monotonic()
-        while fails and now - fails[0] > PIN_WINDOW_S:
-            fails.popleft()
-        if not fails:
-            del self.pin_failures[ip]
-            return 0.0
-        if len(fails) >= MAX_PIN_FAILURES:
-            return PIN_WINDOW_S - (now - fails[0])
-        return 0.0
-
-    def record_pin_failure(self, ip: str) -> None:
-        self.pin_failures.setdefault(ip, deque()).append(time.monotonic())
 
     # ------------------------------------------------------------------ audio pipeline (capture thread)
     def refresh_gain_vec(self) -> None:
@@ -961,25 +910,16 @@ class StereoBridge:
 
     # ------------------------------------------------------------------ websocket
     async def handle_join(self, ws, request, obj: dict) -> Peer | None:
+        # No pairing code: the service is meant for the PC's own hotspot, and devices without a screen
+        # (e.g. a phone left on a Bluetooth speaker) must be able to join.  Old pages still send "pin"; it is ignored.
         ip = request.remote or "?"
-        wait = self.pin_lockout(ip)
-        if wait > 0:
-            await ws.send_json({"type": "error", "code": "locked",
-                                "message": f"尝试次数过多，请 {math.ceil(wait)} 秒后再试",
-                                "message_en": f"Too many attempts - try again in {math.ceil(wait)} s"})
-            await ws.close()
-            return None
-        # compare_digest raises TypeError for non-ASCII str, so compare bytes.
-        requested = str(obj.get("pin", "")).encode("utf-8")
         raw_role = obj.get("role", obj.get("channel"))
         role = ROLE_ALIASES.get(raw_role, raw_role) if isinstance(raw_role, str) else None
-        if not hmac.compare_digest(requested, self.pin.encode("utf-8")) or role not in VALID_ROLES:
-            self.record_pin_failure(ip)
-            await ws.send_json({"type": "error", "code": "pin", "message": "配对码错误或声道无效",
-                                "message_en": "Wrong pairing code or invalid role"})
+        if role not in VALID_ROLES:
+            await ws.send_json({"type": "error", "code": "role", "message": "声道无效",
+                                "message_en": "Invalid role"})
             await ws.close()
             return None
-        self.pin_failures.pop(ip, None)
         mine = _channel_set(role)
         # Another device already plays one of these channels: the page tells the user (a very common
         # mistake when several phones are set up at once).  Same IP = a reconnect of the same device.
@@ -994,7 +934,7 @@ class StereoBridge:
                  "channels": peer.channels, "demo": self.demo, "config": self.config_payload(),
                  "duplicates": duplicates, "version": APP_VERSION}
         if peer.is_control:
-            hello["join"] = self.join                 # only an authenticated panel gets the PIN links
+            hello["join"] = self.join                 # the "scan to join" links, for the control panel
         await ws.send_json(hello)
         if peer.is_control:
             await self.tell(peer, self.state_payload())
@@ -1072,7 +1012,7 @@ class StereoBridge:
     async def handle_device(self, obj: dict) -> bool:
         """Control panel -> one playback device: change its role, swap its left/right, or make it identify
         itself.  The device applies the change itself (a new role means it re-joins with that role), so the
-        PIN check, duplicate hints and audio routing all go through the normal paths."""
+        role check, duplicate hints and audio routing all go through the normal paths."""
         ident = obj.get("id")
         if isinstance(ident, bool) or not isinstance(ident, int):
             return False
@@ -1516,12 +1456,12 @@ def ip_rank(ip: str) -> tuple[int, str]:
     return (4, ip)
 
 
-def join_urls(host: str, port: int, pin: str) -> list[str]:
-    """Links a phone can open directly (the page reads #pin=... and fills in the pairing code)."""
+def join_urls(host: str, port: int) -> list[str]:
+    """Links a phone can open directly."""
     if host in ("127.0.0.1", "localhost", "::1"):
         return []
     ips = private_ips() if host in ("0.0.0.0", "") else [host]
-    return [f"http://{ip}:{port}/#pin={pin}" for ip in ips]
+    return [f"http://{ip}:{port}/" for ip in ips]
 
 
 def print_join_qr(url: str) -> None:
@@ -1538,7 +1478,7 @@ def print_join_qr(url: str) -> None:
                 "(This console cannot show the QR code; open the control panel in the PC's browser - it shows "
                 "the same code.)"))
         return
-    print(T("用手机相机扫码直接打开（已带配对码）：", "Scan with a phone camera to open the page (pairing code included):"))
+    print(T("用手机相机扫码直接打开：", "Scan with a phone camera to open the page:"))
     print(art)
 
 
@@ -1560,10 +1500,10 @@ def main():
     parser.add_argument("--no-side-fold", action="store_true",
                         help="7.1: do not fold the side channels into SL/SR (use rear channels only)")
     parser.add_argument("--no-persist", action="store_true",
-                        help="Do not load/save stereobridge-settings.json and stereobridge-pin.txt")
-    parser.add_argument("--pin", help="Use this 6-digit pairing code (not saved)")
-    parser.add_argument("--new-pin", action="store_true",
-                        help="Make a new random pairing code instead of reusing the saved one")
+                        help="Do not load/save stereobridge-settings.json")
+    # There is no pairing code any more; these are still accepted (and ignored) so old shortcuts keep working.
+    parser.add_argument("--pin", help=argparse.SUPPRESS)
+    parser.add_argument("--new-pin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--lang", choices=("auto", "zh", "en"), default="auto",
                         help="Console language (default: the Windows display language; the web page has its own switch)")
     parser.add_argument("--version", action="version", version=f"StereoBridge {APP_VERSION}")
@@ -1574,15 +1514,14 @@ def main():
     if args.play_test:
         raise SystemExit(play_test())
     demo = args.demo or args.demo4
-    pin = choose_pin(args.pin, args.new_pin, None if args.no_persist else PIN_FILE)
     renderer = sr.ChannelBedRenderer(center_mix=not args.no_center_mix, lfe_mix=args.lfe_mix,
                                      fold_side=not args.no_side_fold)
-    links = join_urls(args.host, args.port, pin)
-    bridge = StereoBridge(pin, demo, "quad" if args.demo4 else "stereo",
+    links = join_urls(args.host, args.port)
+    bridge = StereoBridge(demo, "quad" if args.demo4 else "stereo",
                           None if args.no_persist else SETTINGS_FILE, renderer, join_urls=links)
     print(f"\n========== StereoBridge {APP_VERSION} ==========")
-    print(T(f"配对码 Pairing PIN: {pin}   （重启后不变；--new-pin 可换新的）",
-            f"Pairing PIN: {pin}   (kept between restarts; --new-pin makes a new one)"))
+    print(T("无需配对码：连上这台电脑的热点，打开下面的地址即可。",
+            "No pairing code: join this PC's hotspot and open the address below."))
     if args.host in ("127.0.0.1", "localhost"):
         print(T(f"电脑: http://{args.host}:{args.port}", f"PC: http://{args.host}:{args.port}"))
         print(T("只在本机监听。要让手机连接，请用 --host 指定一个可信的网卡。",

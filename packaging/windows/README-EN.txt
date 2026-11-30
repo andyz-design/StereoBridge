@@ -4,7 +4,7 @@ Turn phones and tablets into multi-channel surround speakers for a Windows PC.
 1. Quick start
 1. Unzip anywhere and double-click "Start.cmd" (English console) or "启动.cmd" (Chinese console).
    On the first run Windows Firewall asks for network access: allow it on Private networks only.
-2. Scan the QR code in the window with a phone camera; the page opens with the pairing code filled in.
+2. Scan the QR code in the window with a phone camera; the player page opens (no pairing code needed).
 3. Give every device a different role (tap where it stands on the room map): front left FL / front right FR /
    front stereo FL+FR (one laptop or TV speaker plays both) / rear stereo SL+SR (tablet) / centre FC (optional) /
    subwoofer LFE (optional, a device connected to a subwoofer), then tap "Start playing".
@@ -29,14 +29,13 @@ surround is never faked. The subwoofer still gets bass from stereo while "Bass m
 
 4. Files
 - StereoBridge.exe: the program (single file, no Python needed).
-- stereobridge-pin.txt (pairing code) and stereobridge-settings.json (control panel settings) are created
-  here on the first run; delete them to reset, or run StereoBridge.exe --new-pin for a new code.
+- stereobridge-settings.json (control panel settings) is created here on the first run; delete it to reset.
 - LICENSE.txt: MIT licence of this project; licenses\: licences of the bundled third-party components.
 
 5. Notes
 - The program is not code-signed; Windows SmartScreen may say "Windows protected your PC" - choose
   "More info -> Run anyway".
-- The pairing code is a simple LAN pairing, the stream is not encrypted: do not use it on untrusted networks.
+- There is no pairing code: any device on the same network can join, listen to the PC and open the control panel, and the stream is not encrypted. Use it on the PC's own hotspot or a trusted network only, never on a public one.
 - iPhone: Safari may still pause when the screen is locked or another app is opened; it resumes on return.
 - Crackle, noise or stutter on a device: 1) reload its page; 2) Advanced settings -> Speaker maximum: set the
   device volume as usual, tap "Test the maximum" and move the slider left until the test sounds clean;

@@ -141,11 +141,11 @@ function SyncCard() {
   );
 }
 
-// "Scan to join": QR codes come from the service (it knows the PC's LAN addresses and the PIN; only an
-// authenticated panel receives them).  Drawn as SVG - no network needed.
+// "Scan to join": QR codes come from the service (it knows the PC's LAN addresses; only the control
+// panel receives them).  Drawn as SVG - no network needed.
 export function JoinCard() {
   const tr = useTr();
-  const join = useApp(s => s.join), pin = useApp(s => s.pin);
+  const join = useApp(s => s.join);
   if(!join.length) return <div id="joinCard" className="card join-card" hidden />;
   const rows = Array.isArray(join[0].rows) ? join[0].rows : [];
   const q = 4, size = rows.length + 2 * q;
@@ -153,13 +153,13 @@ export function JoinCard() {
   rows.forEach((r, y) => { for(let x = 0; x < r.length; x++) if(r[x] === '1') d += `M${x + q} ${y + q}h1v1h-1z`; });
   return (
     <div id="joinCard" className="card join-card">
-      <div className="card-head"><h2>{tr('扫码加入', 'Scan to join')}</h2>{/^\d{6}$/.test(pin) && <span className="aux num">{tr('配对码 ', 'Pairing code ') + pin}</span>}</div>
+      <div className="card-head"><h2>{tr('扫码加入', 'Scan to join')}</h2></div>
       <div className="join-body">
-        <svg id="joinQr" className="join-qr" role="img" viewBox={`0 0 ${size} ${size}`} aria-label={tr('加入链接的二维码（已包含配对码）', 'QR code of the join link (pairing code included)')}>
+        <svg id="joinQr" className="join-qr" role="img" viewBox={`0 0 ${size} ${size}`} aria-label={tr('加入链接的二维码', 'QR code of the join link')}>
           <rect width={size} height={size} fill="#fff" /><path d={d} fill="#111" />
         </svg>
-        <p className="body">{tr('用手机相机扫描二维码，直接打开播放页面，配对码已自动填好，只需选角色并点开始。',
-                                'Scan the QR code with a phone camera: it opens the player page with the pairing code filled in - just pick a role and tap Start.')}</p>
+        <p className="body">{tr('用手机相机扫描二维码，直接打开播放页面，选好角色点开始即可，不需要配对码。',
+                                'Scan the QR code with a phone camera: it opens the player page - just pick a role and tap Start, no pairing code needed.')}</p>
       </div>
       <ul id="joinList" className="join-list">
         {join.map((j, i) => <li key={i}>{(i === 0 ? tr('二维码地址：', 'QR code address: ') : tr('其他网卡：', 'Other adapters: ')) + j.url.split('#')[0]}</li>)}

@@ -27,7 +27,7 @@ const ids = new Uint32Array(CAPACITY);
 let voices: Voice[] = [];
 let socket: WebSocket | null = null, ctx: AudioContext | null = null, node: ScriptProcessorNode | null = null;
 let wakeLock: WakeLockSentinel | null = null;
-let running = false, phase: Phase = 'idle', session: {pin: string; role: Role} | null = null, everConnected = false;
+let running = false, phase: Phase = 'idle', session: {role: Role} | null = null, everConnected = false;
 let anchorFrame: number | null = null, anchorMs: number | null = null, offsetMs: number | null = null, latestFrame = 0, skewRun = 0;
 let syncId = 0, bestRtt = Infinity; const syncPending = new Map<number, number>();
 let packets = 0, glitches = 0, lastGlitchAt = 0, lastPacketAt = 0;
@@ -49,8 +49,8 @@ let meterEl: HTMLElement | null = null;
 let toastSeq = 0;
 
 function idleHint(): string {
-  return tr('选好角色、输入配对码后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。',
-            'Choose a role, enter the pairing code and tap Start. Keep this page in the foreground and set a long auto-lock time on the device.');
+  return tr('选好角色后点击开始。请保持本页在前台，并把设备的自动锁屏时间调长。',
+            'Choose a role and tap Start. Keep this page in the foreground and set a long auto-lock time on the device.');
 }
 
 // ---- helpers ----
@@ -485,7 +485,7 @@ function openSocket(): void {
   socket = ws;
   ws.onopen = () => {
     if(socket !== ws || !session) return;
-    ws.send(JSON.stringify({type: 'join', pin: session.pin, role: session.role, device: deviceName(), kind: deviceKind()}));
+    ws.send(JSON.stringify({type: 'join', role: session.role, device: deviceName(), kind: deviceKind()}));
   };
   ws.onmessage = (ev: MessageEvent) => {
     if(socket !== ws) return;
@@ -494,14 +494,8 @@ function openSocket(): void {
     try{ m = JSON.parse(ev.data); }catch{ return; }
     if(m.type === 'error'){
       cleanUp();
-      const why = srv(m, 'message') || tr('配对码错误', 'Wrong pairing code');
-      const pinWrong = m.code === 'pin' || (!m.code && String(m.message || '').includes('配对码'));   // i18n-ok: an old server's Chinese-only message
-      if(pinWrong){ prefs.set('pin', ''); patch({pin: ''}); }  // forget a code the server rejects
-      // Only the wrong-PIN case needs the "check the code" advice; a lockout message stands on its own.
-      showEnd('bad', tr('连接被拒绝', 'Connection refused'), pinWrong
-        ? why + tr('。请核对电脑窗口里的配对码（只有用 --new-pin 启动时才会换新的）。',
-                   '. Check the pairing code in the PC window (it only changes when started with --new-pin).')
-        : why + tr('。', '.'));
+      const why = srv(m, 'message') || tr('服务拒绝了连接', 'The service refused the connection');
+      showEnd('bad', tr('连接被拒绝', 'Connection refused'), why + tr('。', '.'));
     }else if(m.type === 'hello') onHello(m);
     else if(m.type === 'sync') receiveSync(m as unknown as {id: number; t1: number; t2: number});
     else if(m.type === 'config') applyConfig(m);
@@ -513,7 +507,6 @@ function openSocket(): void {
 function onHello(m: Record<string, unknown>): void {
   resetClock();                // PC clock and frame counter are re-learned on every (re)connect
   hello = true; everConnected = true; retries = 0; phase = 'live';
-  if(session && /^\d{6}$/.test(session.pin)) prefs.set('pin', session.pin);   // next visit: no typing
   duplicates = Array.isArray(m.duplicates) ? m.duplicates.filter((x): x is string => typeof x === 'string') : [];
   serverVersion = typeof m.version === 'string' ? m.version : null;
   if(Array.isArray(m.join)) patch({join: (m.join as JoinItem[]).filter(j => j && typeof j.url === 'string')});
@@ -789,15 +782,9 @@ function cleanUp(): void {
 }
 
 export function start(): void {
-  const pin = appStore.getState().pin.trim();
-  if(!/^\d{6}$/.test(pin)){
-    showEnd('warn', tr('需要配对码', 'Pairing code needed'), tr('请先输入电脑命令窗口里显示的 6 位配对码。', 'Enter the 6-digit pairing code shown in the PC\'s console window first.'));
-    patch({pinFocus: appStore.getState().pinFocus + 1});
-    return;
-  }
   resetAll();
   const role = selRole;
-  session = {pin, role};
+  session = {role};
   voices = channelsFor(role).map((ch, i) => ({ch, ring: rings[i], head: null, buf: null}));
   if(voices.length){
     try{ openAudio(); }
@@ -826,7 +813,6 @@ export function selectRole(role: Role): void {
   showTrim();
   refresh();
 }
-export function setPin(v: string): void { patch({pin: v.replace(/\D/g, '').slice(0, 6)}); }
 function jumpVoices(): void { voices.forEach(x => { x.head = null; }); }
 export function setDelay(v: number, snap: boolean): void {
   delayMs = clamp(Math.round(v / 10) * 10, 220, 1200);
@@ -878,7 +864,7 @@ export function speakerTest(side: 0 | 1): void {                // side 0 = phys
 }
 export function systemTest(index: 0 | 1): void {
   const ch = pairOf(currentRole())[index];
-  if(!running || !hello){ pairMsg(tr('请先输入配对码并点击“开始接收并播放”，再做系统声道测试。', 'Enter the pairing code and tap "Start playing" before the system channel test.')); return; }
+  if(!running || !hello){ pairMsg(tr('请先点击“开始接收并播放”，再做系统声道测试。', 'Tap "Start playing" before the system channel test.')); return; }
   if(!send({type: 'test', role: ch})){ pairMsg(tr('连接已断开，无法发送测试。', 'The connection is down; the test could not be sent.')); return; }
   const left = (ch === pairOf(currentRole())[0]) !== swapLR;
   pairMsg(tr(`已发送 ${roleName(ch)} ${ch} 测试音：应当只从设备【${left ? '左' : '右'}侧】发声，另一侧安静。`,
@@ -921,7 +907,7 @@ function onDeviceMsg(m: Record<string, unknown>): void {
   if(typeof m.role === 'string' && isRole(m.role) && m.role !== 'CONTROL') switchRole(m.role);
 }
 // A new role from the control panel: keep the running AudioContext (no new tap needed on iOS), rebuild
-// the voices and re-join with the new role, which re-runs the PIN check, duplicate hints and routing.
+// the voices and re-join with the new role, which re-runs the role check, duplicate hints and routing.
 function switchRole(role: Role): void {
   selRole = role; prefs.set('role', role); patch({role});
   if(!running || !session){ showTrim(); refresh(); return; }
@@ -1012,14 +998,13 @@ export function initEngine(): void {
   swapLR = prefs.get('swap.' + orientationKey(), prefs.get('swap', '0')) === '1';
   hpfOn = prefs.get('hpf', IS_MOBILE ? '1' : '0') === '1';     // default: on for phones/tablets only
   ceilPct = clamp(Number(prefs.get('ceil', IS_MOBILE ? '72' : '100')) || 100, 30, 100);
-  // Pairing code: a link like http://192.168.137.1:8765/#pin=123456 fills it in; otherwise reuse the last good one.
-  const hashPin = (location.hash.match(/(?:^#|&)pin=(\d{6})(?:&|$)/) || [])[1];
-  const savedPin = prefs.get('pin', '');
-  if(hashPin){ try{ history.replaceState(null, '', location.pathname + location.search); }catch{ /* ignore */ } }
+  // There is no pairing code any more: tidy away the #pin=... of an old join link, and the code an old page saved.
+  if(/(?:^#|&)pin=/.test(location.hash)){ try{ history.replaceState(null, '', location.pathname + location.search); }catch{ /* ignore */ } }
+  if(prefs.get('pin', '')) prefs.set('pin', '');
   const saved = prefs.get('fx', 'auto');
   fxPref = saved === 'full' || saved === 'lite' || saved === 'off' ? saved : 'auto';
   fxAuto = fxStartLevel();
-  patch({role: selRole, delayMs, swapLR, hpfOn, ceilPct, pin: hashPin || (/^\d{6}$/.test(savedPin) ? savedPin : '')});
+  patch({role: selRole, delayMs, swapLR, hpfOn, ceilPct});
   applyFx();
   setTimeout(fxProbe, 2500);
   setInterval(fxProbe, 15000);

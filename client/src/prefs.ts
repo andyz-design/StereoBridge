@@ -1,4 +1,4 @@
-// Per-device preferences in localStorage, every key prefixed "sb." (lang, role, delay, swap, hpf, pin,
+// Per-device preferences in localStorage, every key prefixed "sb." (lang, role, delay, swap, hpf,
 // outbuf, ceil, fx, theme).  Private browsing may refuse storage: reads fall back, writes are dropped.
 export const prefs = {
   get<T extends string | null>(k: string, d: T): string | T {

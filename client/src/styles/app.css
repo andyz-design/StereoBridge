@@ -131,17 +131,6 @@ svg.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wi
 .pick-caption{margin-top:12px;font-size:14px;line-height:1.5;color:var(--label-2);min-height:21px}
 .pick-caption b{margin-right:8px;padding:2px 7px;border-radius:6px;background:var(--fill);font:600 12px/1.5 var(--font-code);letter-spacing:.02em;color:var(--label)}
 
-/* ---------- pairing code ---------- */
-.pin-wrap{position:relative}
-.pin-wrap svg{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--label-3);pointer-events:none}
-#pin{width:100%;height:56px;padding:0 16px 0 48px;border:0;border-radius:var(--r-m);background:var(--inset);color:var(--label);
-  font:600 26px/1 var(--font-code);letter-spacing:.34em;font-variant-numeric:tabular-nums;
-  box-shadow:inset 0 0 0 1px transparent;transition:box-shadow var(--t1) ease,background var(--t1) ease}
-#pin::placeholder{font:400 15px/1 var(--font);letter-spacing:0;color:var(--label-3)}
-#pin:hover{background:var(--fill)}
-#pin:focus-visible{outline:none;background:var(--surface);box-shadow:inset 0 0 0 1.5px var(--tint),0 0 0 4px var(--tint-soft)}
-#pin:disabled{opacity:.6;cursor:not-allowed}
-
 /* ---------- rows, values, sliders, switches ---------- */
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px}
 .row label,.row .row-label{font-size:15px;font-weight:500;color:var(--label)}
@@ -361,7 +350,6 @@ details.card summary:hover{background:var(--fill)}
 .gate-box h1{font:700 26px/1.2 var(--font-display);letter-spacing:-.025em}
 .gate-box p{margin-top:10px;font-size:15px;line-height:1.5;color:var(--label-2)}
 .gate-box .btns{justify-content:center;margin-top:20px}
-.gate-box .pin-wrap{margin-top:20px;text-align:left}
 .spinner{width:22px;height:22px;margin:22px auto 0;border-radius:50%;border:2.5px solid var(--fill-2);border-top-color:var(--label-2);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 

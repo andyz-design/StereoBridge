@@ -1,9 +1,8 @@
-// What a phone, tablet or browser tab sees: choose where this device stands, enter the pairing code,
+// What a phone, tablet or browser tab sees: choose where this device stands and
 // start.  While it plays, the same page shows the status and the per-device settings.
-import { useEffect, useRef } from 'react';
 import { useTr } from '../i18n';
-import { attachMeter, commitTiming, fmtTrim, resetMyTrim, selectRole, setCeil, setDelay, setFxPref, setHpf, setMyTrim, setPin,
-         speakerTest, start, systemTest, testCeiling, toggleSwap, wakeLockSupported } from '../engine/engine';
+import { attachMeter, commitTiming, fmtTrim, resetMyTrim, selectRole, setCeil, setDelay, setFxPref, setHpf, setMyTrim,
+         speakerTest, systemTest, testCeiling, toggleSwap, wakeLockSupported } from '../engine/engine';
 import { isPair, pairOf, roleCode, roleDesc, roleLabel, roleName, type Role } from '../engine/roles';
 import { useApp, type FxPref } from '../engine/store';
 import { PickStage } from '../room/PickStage';
@@ -53,27 +52,6 @@ function RoleCard() {
         {roleLabel(cur).replace(/ [A-Z]+$/, '') + ' — ' + roleDesc(cur)}
       </p>
     </fieldset>
-  );
-}
-
-function PinCard() {
-  const tr = useTr();
-  const pin = useApp(s => s.pin), running = useApp(s => s.running), focus = useApp(s => s.pinFocus);
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if(focus) ref.current?.focus(); }, [focus]);
-  return (
-    <div id="pinBlock" className="card">
-      <div className="card-head">
-        <h2><label htmlFor="pin">{tr('配对码', 'Pairing code')}</label></h2>
-        <span className="aux">{tr('显示在电脑的 StereoBridge 窗口里', 'Shown in the StereoBridge window on the PC')}</span>
-      </div>
-      <div className="pin-wrap">
-        <Icon id="i-key" />
-        <input ref={ref} id="pin" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} inputMode="numeric" pattern="[0-9]*"
-               maxLength={6} placeholder={tr('电脑窗口里的 6 位数字', '6 digits from the PC window')} value={pin} disabled={running}
-               onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => { if(e.key === 'Enter' && !running) start(); }} />
-      </div>
-    </div>
   );
 }
 
@@ -250,7 +228,6 @@ export function DevicePage() {
         <section className="setup" aria-labelledby="setupTitle">
           <h2 id="setupTitle" className="sr-only">{tr('连接设置', 'Connection setup')}</h2>
           <RoleCard />
-          <PinCard />
           <PairTools />
           <Advanced />
           <ActionBar />

@@ -85,7 +85,7 @@ HEARD = frozenset(("FL", "FR", "SL", "SR", "REAR"))     # packets are only built
 
 
 def run_capture(monkeypatch, channels, run_for=0.3, **kw):
-    b = srv.StereoBridge("123456", False, renderer=sr.ChannelBedRenderer(center_mix=False))
+    b = srv.StereoBridge(False, renderer=sr.ChannelBedRenderer(center_mix=False))
     b.loop = Loop()
     b.listening = HEARD
     sc, mic = fake_soundcard(b, channels, **kw)
@@ -145,7 +145,7 @@ def test_falls_back_to_stereo_with_an_honest_note(monkeypatch):
 
 
 def test_no_default_device_reports_error(monkeypatch):
-    b = srv.StereoBridge("123456", False)
+    b = srv.StereoBridge(False)
     b.loop = Loop()
     sc = types.ModuleType("soundcard")
     sc.default_speaker = lambda: None
@@ -155,7 +155,7 @@ def test_no_default_device_reports_error(monkeypatch):
 
 
 def test_probe_reports_stereo_limit_and_surround_ok(monkeypatch, capsys):
-    b = srv.StereoBridge("123456", False)
+    b = srv.StereoBridge(False)
     for ch, expect_in, expect_out in ((2, "只能得到普通立体声", "可以提取真实的后置声道"),
                                       (6, "可以提取真实的后置声道", "只能得到普通立体声")):
         sc, _ = fake_soundcard(b, ch)
@@ -186,7 +186,7 @@ def test_play_test_plays_each_native_channel(monkeypatch, capsys):
         def play(self, data):
             played.append(data)
 
-    b = srv.StereoBridge("123456", False)
+    b = srv.StereoBridge(False)
     sc, _ = fake_soundcard(b, 4)
     sc.default_speaker = lambda: types.SimpleNamespace(name="Fake", id="1", channels=4,
                                                        player=lambda samplerate, channels: Player())
@@ -226,7 +226,7 @@ def test_stream_stays_steady_when_windows_goes_silent(monkeypatch):
 
 
 def test_test_tones_work_while_the_pc_is_silent(monkeypatch):
-    b = srv.StereoBridge("123456", False)
+    b = srv.StereoBridge(False)
     b.loop = Loop()
     b.listening = HEARD
     sc, mic = fake_soundcard(b, 4, silent_after=2, silent_for=2.0)        # silent for the whole test
@@ -253,7 +253,7 @@ def test_capture_error_is_reported_when_the_device_fails(monkeypatch):
                 raise OSError("device removed")
             return super().record(numframes)
 
-    b = srv.StereoBridge("123456", False)
+    b = srv.StereoBridge(False)
     b.loop = Loop()
     sc, mic = fake_soundcard(b, 2)
     mic.recorder = lambda samplerate, channels, blocksize: Boom(b, channels)
@@ -281,7 +281,7 @@ def test_reader_rests_only_after_a_packet_it_had_to_wait_for(monkeypatch):
 
     calls = {}
     for wait in (0.005, 0.0):
-        b = srv.StereoBridge("123456", False)
+        b = srv.StereoBridge(False)
         b.loop = Loop()
         sc, mic = fake_soundcard(b, 2)
         recorder = Counting(b, [0, 1], wait)

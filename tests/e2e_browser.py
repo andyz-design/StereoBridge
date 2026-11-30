@@ -152,7 +152,7 @@ class Device:
         self.browser, self.bridge, self.name, self.role, self.ip = browser, bridge, name, role, ip
         self.errors, self.size, self.user_agent, self.locale = [], {"width": width, "height": height}, user_agent, locale
 
-    async def open(self, pin="123456", connect=True):
+    async def open(self, connect=True):
         kw = {"user_agent": self.user_agent} if self.user_agent else {}
         # the page follows the browser language: the Chinese checks below run with a Chinese browser
         self.ctx = await self.browser.new_context(viewport=self.size, locale=self.locale, **kw)
@@ -164,7 +164,6 @@ class Device:
         await self.page.goto(URL)
         await self.page.evaluate(HOOK)
         await self.page.click(f"label[for=r-{self.role}]")
-        await self.page.fill("#pin", pin)
         if connect:
             await self.page.click("#connect")
 
@@ -256,7 +255,7 @@ async def all_playing(devs):
 # ----------------------------------------------------------------------------- scenario 1: real 4.0
 async def scenario_quad(browser):
     print("\n=== 场景 1：真实 4 声道输入（--demo4：FL 440 / FR 660 / SL 880 / SR 1320 Hz）===", flush=True)
-    b = srv.StereoBridge("123456", True, "quad")
+    b = srv.StereoBridge(True, "quad")
     await b.startup(None)
     fl = Device(browser, b, "iPhone", "FL", "10.1.0.1")
     fr = Device(browser, b, "Android", "FR", "10.1.0.2")
@@ -427,12 +426,6 @@ async def scenario_quad(browser):
     check("关闭自动缓冲后，同样的卡顿不再改动缓冲", b.settings.auto_buffer is False and b.settings.delay_ms == before,
           f"delay={b.settings.delay_ms}")
 
-    # ---- a wrong PIN is refused with a clear message
-    bad = Device(browser, b, "X", "FL", "10.1.0.9")
-    await bad.open(pin="999999")
-    await asyncio.sleep(1.0)
-    check("配对码错误时页面提示“连接被拒绝”", await bad.pill() == "连接被拒绝", await bad.text("#msg"))
-
     # ---- reconnect: drop the tablet's connection, it must come back by itself
     for p in list(b.clients):
         if p.role == "REAR":
@@ -463,7 +456,7 @@ async def _is(dev, text):
 # ----------------------------------------------------------------------------- scenario 2: plain stereo
 async def scenario_stereo(browser):
     print("\n=== 场景 2：电脑只输出普通立体声（--demo）===", flush=True)
-    b = srv.StereoBridge("123456", True, "stereo")
+    b = srv.StereoBridge(True, "stereo")
     await b.startup(None)
     b.settings.auto_buffer = False
     fl = Device(browser, b, "iPhone", "FL", "10.2.0.1")
@@ -634,11 +627,10 @@ async def scenario_sub_english(browser):
     check("英文浏览器自动显示英文界面（状态“Playing”），中文浏览器仍是中文", ok,
           f"{await fl.pill()} / {await sub.pill()}")
     texts = await fl.ev("()=>({lede: document.querySelector('.lede').textContent, btn: $('connect').textContent,"
-                        " lang: document.documentElement.lang, sw: $('langBtn').textContent,"
-                        " ph: $('pin').placeholder})")
-    check("英文界面：静态文字、按钮、占位符和 html lang 都是英文，切换按钮显示“中文”",
+                        " lang: document.documentElement.lang, sw: $('langBtn').textContent})")
+    check("英文界面：静态文字、按钮和 html lang 都是英文，切换按钮显示“中文”",
           texts["lede"].startswith("Turn phones") and texts["btn"] == "Stop" and texts["lang"] == "en"
-          and texts["sw"] == "中文" and texts["ph"].startswith("6 digits"), str(texts)[:200])
+          and texts["sw"] == "中文", str(texts)[:200])
     has_cjk = await ctl.ev("""()=>{const w=document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         const out=[]; let n; while((n=w.nextNode())){ const el=n.parentElement;
           if(!el || el.closest('[hidden],script,style,#langBtn') || !el.getClientRects().length) continue;
@@ -712,7 +704,7 @@ async def scenario_sub_english(browser):
 # ----------------------------------------------------------------------------- scenario 4: front pair, room view
 async def scenario_room(browser):
     print("\n=== 场景 4：前置立体声 FL+FR + 控制面板房间布局（拖动换声道、交换左右、定位）===", flush=True)
-    b = srv.StereoBridge("123456", True, "quad")
+    b = srv.StereoBridge(True, "quad")
     await b.startup(None)
     b.settings.auto_buffer = False
     front = Device(browser, b, "Laptop", "FRONT", "10.4.0.1", 900, 1200)
@@ -790,7 +782,7 @@ TABLET_UA = "Mozilla/5.0 (Linux; Android 13; MatePad Pro) AppleWebKit/537.36 (KH
 
 async def scenario_perf(browser):
     print("\n=== 场景 5：平板性能自适应（精简动画、播放时关闭动画、输出缓冲自动加大）===", flush=True)
-    b = srv.StereoBridge("123456", True, "quad")
+    b = srv.StereoBridge(True, "quad")
     await b.startup(None)
     b.settings.auto_buffer = False
     tab = Device(browser, b, "MatePad", "REAR", "10.5.0.1", 1024, 768, user_agent=TABLET_UA)

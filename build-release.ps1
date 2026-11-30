@@ -93,7 +93,7 @@ $exe = Join-Path $dist 'StereoBridge.exe'
 $reported = (& $exe --version 2>&1 | Out-String).Trim()
 if ($reported -ne "StereoBridge $version") { Write-SB "Unexpected --version output: $reported" 'Red'; exit 1 }
 $port = 18799
-$proc = Start-Process -FilePath $exe -ArgumentList '--demo4', '--host', '127.0.0.1', '--port', $port, '--no-persist', '--pin', '123456' `
+$proc = Start-Process -FilePath $exe -ArgumentList '--demo4', '--host', '127.0.0.1', '--port', $port, '--no-persist' `
     -PassThru -WindowStyle Hidden
 $ok = $false
 try {

@@ -153,7 +153,7 @@ def test_declicker_smooths_only_marked_seams():
 
 def test_pause_and_resume_of_pc_audio_has_no_step(monkeypatch):
     """Windows stops delivering (nothing playing) and resumes: both seams are smoothed."""
-    b = srv.StereoBridge("123456", False, renderer=sr.ChannelBedRenderer(center_mix=False))
+    b = srv.StereoBridge(False, renderer=sr.ChannelBedRenderer(center_mix=False))
     b.loop = Loop()
     b.listening = frozenset({"SR"})                             # the role this test listens to
     sc, _ = fake_soundcard(b, 4, silent_after=8, silent_for=0.3)
@@ -294,15 +294,15 @@ def test_settings_are_written_atomically_with_version_and_base(tmp_path):
 def test_upgrade_from_v1_settings_suggests_recalibration(tmp_path):
     p = tmp_path / "s.json"
     p.write_text(json.dumps({"delay_ms": 650, "trim": {"FL": -30}}), "utf-8")      # old file, no version
-    b = srv.StereoBridge("123456", True, settings_path=p)
+    b = srv.StereoBridge(True, settings_path=p)
     assert "重新运行一次「自动校准」" in b.cal["message"] and b.settings.delay_base == 650
     p.write_text(json.dumps({"delay_ms": 650}), "utf-8")                           # no trims: nothing to redo
-    assert srv.StereoBridge("123456", True, settings_path=p).cal["message"] == ""
+    assert srv.StereoBridge(True, settings_path=p).cal["message"] == ""
 
 
 def test_slider_drags_are_saved_once_off_the_event_loop(tmp_path):
     async def go():
-        b = srv.StereoBridge("123456", True, settings_path=tmp_path / "s.json")
+        b = srv.StereoBridge(True, settings_path=tmp_path / "s.json")
         b.loop = asyncio.get_running_loop()
         writes = []
         b.settings.write = lambda data: writes.append(data)
@@ -339,7 +339,7 @@ def test_duplicate_role_hint_and_rear_overlap():
 
 def test_output_latency_and_limiting_reach_the_control_panel():
     async def go():
-        b = make(join_urls=["http://192.168.137.1:8765/#pin=123456"])
+        b = make(join_urls=["http://192.168.137.1:8765/"])
         b.set_source(4)
         dev, _ = await connect(b, "10.20.10.1", "FL")
         ctl, _ = await connect(b, "10.20.10.2", "CONTROL")
@@ -348,8 +348,8 @@ def test_output_latency_and_limiting_reach_the_control_panel():
         st = b.state_payload()
         assert st["devices"][0]["latency"] == 212 and set(st["limit"]) == set(sr.ALL_ROLES)
         hello = ctl.msgs("hello")[0]
-        assert hello["join"][0]["url"].endswith("#pin=123456") and len(hello["join"][0]["rows"]) >= 21
-        assert "join" not in dev.msgs("hello")[0], "only an authenticated control panel gets the PIN link"
+        assert hello["join"][0]["url"] == "http://192.168.137.1:8765/" and len(hello["join"][0]["rows"]) >= 21
+        assert "join" not in dev.msgs("hello")[0], "only the control panel gets the join links"
     run(go())
 
 
@@ -381,7 +381,7 @@ def _format_bits(code):
 
 
 def test_qr_structure_and_format_information():
-    for text in ("http://192.168.137.1:8765/#pin=123456", "A", "x" * 150):
+    for text in ("http://192.168.137.1:8765/", "A", "x" * 150):
         code = qr.encode(text)
         n = code.size
         assert n == 17 + 4 * code.version and len(code.rows()) == n and all(len(r) == n for r in code.rows())
@@ -400,29 +400,30 @@ def test_qr_structure_and_format_information():
 
 def test_qr_decodes_with_an_independent_reader():
     zxingcpp = pytest.importorskip("zxingcpp")
-    for text in ("http://192.168.137.1:8765/#pin=123456", "http://10.0.0.5:18765/#pin=000001"):
+    for text in ("http://192.168.137.1:8765/", "http://10.0.0.5:18765/"):
         m = np.pad(np.array(qr.encode(text).modules, dtype=bool), 4)
         img = np.kron(np.where(m, 0, 255).astype(np.uint8), np.ones((6, 6), dtype=np.uint8))
         assert zxingcpp.read_barcodes(img)[0].text == text
 
 
 def test_join_urls_prefer_the_hotspot_address(monkeypatch):
-    assert srv.join_urls("127.0.0.1", 8765, "123456") == []
-    assert srv.join_urls("192.168.1.9", 8765, "123456") == ["http://192.168.1.9:8765/#pin=123456"]
+    assert srv.join_urls("127.0.0.1", 8765) == []
+    assert srv.join_urls("192.168.1.9", 8765) == ["http://192.168.1.9:8765/"]
     monkeypatch.setattr(srv, "private_ips", lambda: sorted(["172.20.0.1", "10.0.0.2", "192.168.137.1", "192.168.1.5"],
                                                            key=srv.ip_rank))
-    urls = srv.join_urls("0.0.0.0", 9000, "000111")
-    assert urls[0] == "http://192.168.137.1:9000/#pin=000111" and urls[-1].startswith("http://172.20.0.1")
+    urls = srv.join_urls("0.0.0.0", 9000)
+    assert urls[0] == "http://192.168.137.1:9000/" and urls[-1].startswith("http://172.20.0.1")
+    assert not any("pin" in u for u in urls)
 
 
 def test_console_qr_falls_back_when_the_console_cannot_draw_it(monkeypatch, capsys):
-    srv.print_join_qr("http://192.168.137.1:8765/#pin=123456")
+    srv.print_join_qr("http://192.168.137.1:8765/")
     out = capsys.readouterr().out
     assert "扫码" in out or "无法显示二维码" in out
     # Chinese Windows with redirected output: cp936/GBK has no block characters
     raw = io.BytesIO()
     gbk = io.TextIOWrapper(raw, encoding="gbk")
     monkeypatch.setattr(sys, "stdout", gbk)
-    srv.print_join_qr("http://192.168.137.1:8765/#pin=123456")        # must not raise UnicodeEncodeError
+    srv.print_join_qr("http://192.168.137.1:8765/")        # must not raise UnicodeEncodeError
     gbk.flush()
     assert "无法显示二维码" in raw.getvalue().decode("gbk")

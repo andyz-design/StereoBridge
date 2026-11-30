@@ -2,7 +2,7 @@
 //!
 //! The client is deliberately thin.  All audio work stays in the Python service (server.py): this shell
 //! starts it as a child process, watches it, and tells the page (the same React front end a phone opens
-//! in its browser) on which port it listens and what the pairing code is.  The page then joins over the
+//! in its browser) on which port it listens.  The page then joins over the
 //! ordinary websocket as the control panel.  Phones keep using their browser; nothing changes for them.
 //!
 //! Where the service comes from, first match wins:
@@ -14,7 +14,7 @@
 //! A service that already answers on the port is used as it is (and left running on exit).
 //!
 //! For development and tests: STEREOBRIDGE_PORT (default 8765), STEREOBRIDGE_HOST (default 0.0.0.0, so
-//! phones can reach it) and STEREOBRIDGE_SERVER_ARGS (extra arguments, e.g. "--demo4 --no-persist --pin 123456").
+//! phones can reach it) and STEREOBRIDGE_SERVER_ARGS (extra arguments, e.g. "--demo4 --no-persist").
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::collections::VecDeque;
@@ -40,7 +40,6 @@ struct Status {
     /// false: a service that was already running, not started (and not stopped) by this program
     managed: bool,
     port: u16,
-    pin: Option<String>,
     error: Option<String>,
 }
 
@@ -58,7 +57,7 @@ type Shared = Arc<Mutex<Inner>>;
 struct Launch {
     program: PathBuf,
     args: Vec<String>,
-    /// where the service keeps stereobridge-pin.txt and its settings (APP_DIR in server.py)
+    /// where the service keeps its settings (APP_DIR in server.py)
     dir: PathBuf,
 }
 
@@ -136,22 +135,6 @@ fn host() -> String {
 
 fn extra_args() -> Vec<String> {
     std::env::var("STEREOBRIDGE_SERVER_ARGS").map(|a| a.split_whitespace().map(str::to_string).collect()).unwrap_or_default()
-}
-
-fn valid_pin(pin: &str) -> Option<String> {
-    (pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit())).then(|| pin.to_string())
-}
-
-/// The pairing code of a service started here: `--pin` if it was given one, else the file it keeps.
-fn read_pin(dir: &Path) -> Option<String> {
-    let extra = extra_args();
-    if let Some(i) = extra.iter().position(|a| a == "--pin") {
-        if let Some(pin) = extra.get(i + 1).and_then(|p| valid_pin(p)) {
-            return Some(pin);
-        }
-    }
-    let text = std::fs::read_to_string(dir.join("stereobridge-pin.txt")).ok()?;
-    valid_pin(text.trim())
 }
 
 /// Is a StereoBridge service answering on this port?  (GET /health, see server.py.)
@@ -237,14 +220,13 @@ fn start_server(app: AppHandle, shared: Shared) {
     stop_child(&shared);
     let generation = shared.lock().unwrap().generation;
     let port = port();
-    publish(&app, &shared, |s| *s = Status { phase: "starting", managed: true, port, pin: None, error: None });
+    publish(&app, &shared, |s| *s = Status { phase: "starting", managed: true, port, error: None });
 
     thread::spawn(move || {
         let launch = find_server();
         // Somebody already runs the service (a console window, an earlier instance): use it, do not own it.
         if healthy(port) {
-            let pin = launch.as_ref().ok().and_then(|l| read_pin(&l.dir));
-            publish(&app, &shared, |s| *s = Status { phase: "running", managed: false, port, pin, error: None });
+            publish(&app, &shared, |s| *s = Status { phase: "running", managed: false, port, error: None });
             return;
         }
         let launch = match launch {
@@ -327,8 +309,7 @@ fn start_server(app: AppHandle, shared: Shared) {
             if !up {
                 if healthy(port) {
                     up = true;
-                    let pin = read_pin(&launch.dir);
-                    publish(&app, &shared, |s| { s.phase = "running"; s.pin = pin; s.error = None; });
+                    publish(&app, &shared, |s| { s.phase = "running"; s.error = None; });
                 } else if began.elapsed() > START_TIMEOUT {
                     publish(&app, &shared, |s| {
                         s.phase = "failed";
@@ -360,7 +341,7 @@ fn restart_server(app: AppHandle, state: State<'_, Shared>) -> Status {
 
 fn main() {
     let shared: Shared = Arc::new(Mutex::new(Inner {
-        status: Status { phase: "starting", managed: true, port: port(), pin: None, error: None },
+        status: Status { phase: "starting", managed: true, port: port(), error: None },
         child: None,
         log: VecDeque::new(),
         generation: 0,
